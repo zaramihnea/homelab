@@ -1,0 +1,55 @@
+controllers:
+  freellmapi:
+    containers:
+      app:
+        image:
+          repository: ghcr.io/tashfeenahmed/freellmapi
+          tag: v0.16.64
+          pullPolicy: IfNotPresent
+        resources:
+          requests:
+            cpu: 20m
+            memory: 192Mi
+          limits:
+            memory: 768Mi
+        env:
+          NODE_ENV: production
+          PORT: "3001"
+          ENCRYPTION_KEY:
+            valueFrom:
+              secretKeyRef:
+                name: freellmapi
+                key: encryption-key
+        probes:
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /api/ping
+                port: 3001
+              initialDelaySeconds: 15
+              periodSeconds: 30
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /api/ping
+                port: 3001
+              periodSeconds: 10
+
+service:
+  app:
+    controller: freellmapi
+    ports:
+      http:
+        port: 3001
+
+persistence:
+  data:
+    enabled: true
+    type: persistentVolumeClaim
+    existingClaim: freellmapi-data
+    globalMounts:
+      - path: /app/server/data

@@ -52,6 +52,7 @@ All credentials (Cloudflare API token, Grafana admin password, SMTP credentials,
 | [Homarr](https://homarr.dev/) | Dashboard (scales to 0 when idle, wakes on HTTP request via KEDA) |
 | [Scrypted](https://www.scrypted.app/) | Home automation / camera hub |
 | [AdGuard Home](https://adguard.com/adguard-home.html) | Network-wide DNS ad blocking |
+| [FreeLLMAPI](https://github.com/tashfeenahmed/freellmapi) | OpenAI-compatible router over free LLM provider tiers; backend for Hermes Agent. Needs Secret `freellmapi/freellmapi` (`encryption-key`) created out of band |
 
 ## Structure
 
