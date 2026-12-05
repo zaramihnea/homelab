@@ -53,3 +53,29 @@ persistence:
     existingClaim: freellmapi-data
     globalMounts:
       - path: /app/server/data
+
+# The home router/ISP silently drops traffic to the Cloudflare anycast pair
+# 188.114.96.8 / 188.114.97.8 (verified 2026-12-05: TCP/ICMP to those two time out,
+# every other Cloudflare edge works). Providers whose zone sits on that pair are
+# pinned to another Cloudflare edge, which serves any Cloudflare-proxied hostname.
+# Remove an entry once the block is gone; update the IP if 188.114.96.3 gets blocked.
+defaultPodOptions:
+  hostAliases:
+    - ip: 188.114.96.3
+      hostnames:
+        - api.aionlabs.ai
+        - api.beatapi.io
+        - api.blazeapi.org
+        - api.kiosapi.id
+        - api.routeway.ai
+        - api.septorlabs.com
+        - api.tokenreply.com
+        - bazaarlink.ai
+        - cheapllm.shop
+        - composite.lucidity.sh
+        - kenari.id
+        - kiosapi.id
+        - onomeo.com
+        - router.bynara.id
+        - silvrai.net
+        - llm.kiwi
