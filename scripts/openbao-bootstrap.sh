@@ -39,7 +39,7 @@ bao write auth/kubernetes/role/external-secrets \
   bound_service_account_namespaces=external-secrets \
   policies=external-secrets ttl=1h </dev/null
 
-# Daily snapshot CronJob (manifests/openbao/backup-cronjob.yaml): can only take snapshots
+# Weekly snapshot CronJob (manifests/openbao/backup-cronjob.yaml): can only take snapshots
 bao policy write openbao-backup - <<'EOF'
 path "sys/storage/raft/snapshot" { capabilities = ["read"] }
 EOF

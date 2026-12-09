@@ -1,4 +1,4 @@
-# Daily OpenBao raft snapshot -> 1Password document "OpenBao snapshot" (vault "server").
+# Weekly (Sunday) OpenBao raft snapshot -> 1Password document "OpenBao snapshot" (vault "server").
 # The snapshot is encrypted by OpenBao; restoring it needs the unseal key (also in 1Password).
 # Needs Secret openbao/onepassword-sa-token (key "token"), created by hand like the one in external-secrets.
 # Restore: see README, "OpenBao backup and restore".
@@ -14,7 +14,7 @@ metadata:
   name: openbao-backup
   namespace: openbao
 spec:
-  schedule: "17 3 * * *"
+  schedule: "17 3 * * 0"
   timeZone: Europe/Bucharest
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 1

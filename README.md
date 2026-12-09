@@ -105,7 +105,7 @@ kubectl -n openbao exec -it openbao-0 -- sh -c 'BAO_TOKEN=<root token> bao kv pu
 
 ### OpenBao backup and restore
 
-The `openbao-backup` CronJob (`manifests/openbao/backup-cronjob.yaml`) takes a raft snapshot daily at 03:17 (Europe/Bucharest) and replaces the file in the 1Password document "OpenBao snapshot" (vault `server`). Earlier days are in the item's history in 1Password. The snapshot is encrypted by OpenBao and only restores with the unseal key. The job logs into OpenBao with a snapshot-only role.
+The `openbao-backup` CronJob (`manifests/openbao/backup-cronjob.yaml`) takes a raft snapshot weekly, Sundays at 03:17 (Europe/Bucharest), and replaces the file in the 1Password document "OpenBao snapshot" (vault `server`). Earlier weeks are in the item's history in 1Password. The snapshot is encrypted by OpenBao and only restores with the unseal key. The job logs into OpenBao with a snapshot-only role.
 
 Run a backup now: `kubectl -n openbao create job --from=cronjob/openbao-backup openbao-backup-manual`
 
