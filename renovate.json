@@ -1,0 +1,15 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "dependencyDashboard": true,
+  "argocd": {
+    "managerFilePatterns": ["/^argocd/.+\\.ya?ml$/"]
+  },
+  "packageRules": [
+    {
+      "description": "Argo CD's own chart and OpenBao: label so they stand out in review",
+      "matchPackageNames": ["argo-cd", "openbao", "external-secrets"],
+      "addLabels": ["core"]
+    }
+  ]
+}

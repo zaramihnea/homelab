@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# One-time OpenBao setup. Safe to re-run.
+#  - init (static auto-unseal) and save root token + recovery key to 1Password "server" vault
+#  - KV v2 at secret/, Kubernetes auth, read-only role for External Secrets
+# Needs: kubectl, jq, op (service-account token in ~/.config/op/sa-token)
+set -euo pipefail
+export OP_SERVICE_ACCOUNT_TOKEN=${OP_SERVICE_ACCOUNT_TOKEN:-$(tr -d '\n' < ~/.config/op/sa-token)}
+ITEM="OpenBao root token"
+
+# Run bao in the pod; the token goes over stdin (first line) so it never shows in `ps`.
+bao() { { printf '%s\n' "${BAO_TOKEN:-}"; cat; } | kubectl -n openbao exec -i openbao-0 -- \
+  sh -c 'read -r BAO_TOKEN; export BAO_TOKEN; exec bao "$@"' sh "$@"; }
+
+if [ "$(bao status -format=json </dev/null | jq .initialized || true)" != true ]; then
+  init=$(bao operator init -format=json -recovery-shares=1 -recovery-threshold=1 </dev/null)
+  jq -n --argjson i "$init" '{title:"OpenBao root token",category:"PASSWORD",tags:["openbao","homelab"],
+    fields:[{id:"password",type:"CONCEALED",purpose:"PASSWORD",label:"password",value:$i.root_token},
+            {id:"recovery",type:"CONCEALED",label:"recovery key",value:$i.recovery_keys_b64[0]},
+            {id:"url",type:"STRING",label:"url",value:"https://openbao.home.zaramihnea.dev"}]}' \
+    | op item create --vault server >/dev/null
+  echo "initialized; root token + recovery key saved to 1Password item \"$ITEM\""
+  sleep 5
+fi
+BAO_TOKEN=$(op read "op://server/$ITEM/password")
+
+bao secrets list -format=json </dev/null | jq -e '."secret/"' >/dev/null \
+  || bao secrets enable -path=secret kv-v2 </dev/null
+bao auth list -format=json </dev/null | jq -e '."kubernetes/"' >/dev/null \
+  || bao auth enable kubernetes </dev/null
+bao write auth/kubernetes/config kubernetes_host=https://kubernetes.default.svc </dev/null
+
+bao policy write external-secrets - <<'EOF'
+path "secret/data/*"     { capabilities = ["read"] }
+path "secret/metadata/*" { capabilities = ["read", "list"] }
+EOF
+bao write auth/kubernetes/role/external-secrets \
+  bound_service_account_names=external-secrets \
+  bound_service_account_namespaces=external-secrets \
+  policies=external-secrets ttl=1h </dev/null
+echo "OpenBao configured"

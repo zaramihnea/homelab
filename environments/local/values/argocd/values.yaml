@@ -1,0 +1,25 @@
+global:
+  domain: argocd.home.zaramihnea.dev
+
+configs:
+  params:
+    # TLS terminates at Traefik
+    server.insecure: true
+  cm:
+    exec.enabled: false
+    # Controllers rewrite these at runtime; ignore so apps don't flap OutOfSync
+    resource.customizations.ignoreDifferences.admissionregistration.k8s.io_MutatingWebhookConfiguration: |
+      jqPathExpressions:
+        - '.webhooks[]?.clientConfig.caBundle'
+    resource.customizations.ignoreDifferences.admissionregistration.k8s.io_ValidatingWebhookConfiguration: |
+      jqPathExpressions:
+        - '.webhooks[]?.clientConfig.caBundle'
+    resource.customizations.ignoreDifferences.apiregistration.k8s.io_APIService: |
+      jqPathExpressions:
+        - '.spec.caBundle'
+
+dex:
+  enabled: false
+
+notifications:
+  enabled: false
