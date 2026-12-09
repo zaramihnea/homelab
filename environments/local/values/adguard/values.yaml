@@ -4,7 +4,7 @@ controllers:
       app:
         image:
           repository: adguard/adguardhome
-          tag: v0.107.80
+          tag: v1.0.2
           pullPolicy: IfNotPresent
         resources:
           requests:
