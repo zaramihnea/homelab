@@ -1,6 +1,6 @@
 # Homelab
 
-Kubernetes homelab running on a single-node k3s cluster. Deployed with [Helmfile](https://helmfile.readthedocs.io/).
+Kubernetes homelab running on a single-node k3s cluster. Deployed with GitOps: [Argo CD](https://argo-cd.readthedocs.io/) syncs this repo, [Renovate](https://docs.renovatebot.com/) opens update PRs, and secrets live in [OpenBao](https://openbao.org/).
 
 ## Architecture
 
@@ -26,9 +26,17 @@ Three apps — **Jellyfin**, **n8n**, and **Homarr** — are configured to scale
 
 All stateful workloads — Jellyfin, n8n, Homarr, AdGuard Home, Scrypted, Grafana, Prometheus, and Loki — use **OpenEBS hostpath** `PersistentVolumeClaims`. Jellyfin's media library is mounted directly from the host at `/data/media`. Since this is a single-node cluster there is no need for distributed storage; hostpath provisioning gives direct access to the node filesystem with minimal overhead.
 
+### GitOps
+
+Argo CD watches `main` of this repo. `argocd/apps/root.yaml` is an app-of-apps: every file in `argocd/apps/` is an `Application` (one per Helm chart, values from `environments/local/values/<app>/values.yaml`), and the `manifests` `ApplicationSet` turns every `manifests/<dir>` into its own Application. Changes merged to `main` are applied within ~3 minutes, and drift is reverted (self-heal).
+
+Renovate (Mend GitHub App, config in `renovate.json`) opens PRs for chart versions in `argocd/apps/*.yaml` and image tags in the values files. Merge the PR and Argo CD rolls it out. Nothing auto-merges.
+
 ### Secrets
 
-All credentials (Cloudflare API token, Grafana admin password, SMTP credentials, Homarr encryption key, OpenClaw gateway token) are stored as Kubernetes `Secret` objects and referenced by name in Helm values and manifests.
+**OpenBao** (KV v2 at `secret/`, raft storage on a PVC) holds app secrets at `secret/<namespace>/<secret-name>`. **External Secrets Operator** syncs them into ordinary Kubernetes `Secret`s via the `openbao` ClusterSecretStore (Kubernetes auth, read-only policy).
+
+OpenBao auto-unseals with a static key, so pod and node restarts need no manual step. The key's source of truth is 1Password (vault `server`, item "OpenBao unseal key"). ESO copies it into `openbao/openbao-unseal` through the `onepassword` ClusterSecretStore. The only secret created by hand is that store's service-account token (`external-secrets/onepassword-sa-token`).
 
 ## Stack
 
@@ -42,6 +50,8 @@ All credentials (Cloudflare API token, Grafana admin password, SMTP credentials,
 | Monitoring | Prometheus + Grafana + Loki + Alloy |
 | DNS | AdGuard Home |
 | Autoscaling | KEDA + KEDA HTTP Add-on |
+| GitOps | Argo CD + Renovate |
+| Secrets | OpenBao + External Secrets Operator (1Password for the unseal key) |
 
 ## Apps
 
@@ -52,90 +62,70 @@ All credentials (Cloudflare API token, Grafana admin password, SMTP credentials,
 | [Homarr](https://homarr.dev/) | Dashboard (scales to 0 when idle, wakes on HTTP request via KEDA) |
 | [Scrypted](https://www.scrypted.app/) | Home automation / camera hub |
 | [AdGuard Home](https://adguard.com/adguard-home.html) | Network-wide DNS ad blocking |
-| [FreeLLMAPI](https://github.com/tashfeenahmed/freellmapi) | OpenAI-compatible router over free LLM provider tiers; backend for Hermes Agent. Needs Secret `freellmapi/freellmapi` (`encryption-key`) created out of band |
+| [Argo CD](https://argo-cd.readthedocs.io/) | GitOps controller, UI at argocd.home.zaramihnea.dev (login in 1Password "Argo CD (homelab)") |
+| [OpenBao](https://openbao.org/) | Secrets engine, UI at openbao.home.zaramihnea.dev (root token in 1Password "OpenBao root token") |
+| [FreeLLMAPI](https://github.com/tashfeenahmed/freellmapi) | OpenAI-compatible router over free LLM provider tiers; backend for Hermes Agent. |
 
 ## Structure
 
 ```
-helmfile.yaml.gotmpl              # Root helmfile (all releases)
-environments/
-  local/
-    env.yaml                      # Environment variables (domain, server IP)
-    values/
-      <chart>/values.yaml         # Per-release Helm values
-manifests/
-  traefik/
-    gateway.yaml                  # Gateway resource
-    http-redirect.yaml            # HTTP → HTTPS redirect
-  cert-manager/
-    cluster-issuer.yaml           # Let's Encrypt ClusterIssuer
-    wildcard-certificate.yaml     # Wildcard TLS cert
-  nas-cert/
-    namespace.yaml                # nas-cert namespace
-    certificate.yaml              # Dedicated cert for nas.zaramihnea.dev (pulled by the Synology NAS)
-    rbac.yaml                     # ServiceAccount/Role/token limited to get Secret nas-tls
-  keda/
-    reference-grant.yaml          # ReferenceGrant allowing HTTPRoutes to reference KEDA services
-  jellyfin/
-    http-route.yaml               # Gateway API HTTPRoute
-    interceptor-route.yaml        # InterceptorRoute (KEDA HTTP Add-on routing + scaling metric)
-    scaled-object.yaml            # ScaledObject (min 0, max 1, 10 min cooldown)
-    pvcs.yaml                     # PersistentVolumeClaims
-  n8n/
-    http-route.yaml               # Gateway API HTTPRoute
-    interceptor-route.yaml        # InterceptorRoute (KEDA HTTP Add-on routing + scaling metric)
-    scaled-object.yaml            # ScaledObject (min 0, max 1, 10 min cooldown)
-    pvcs.yaml                     # PersistentVolumeClaims
-  homarr/
-    http-route.yaml               # Gateway API HTTPRoute
-    interceptor-route.yaml        # InterceptorRoute (KEDA HTTP Add-on routing + scaling metric)
-    scaled-object.yaml            # ScaledObject (min 0, max 1, 10 min cooldown)
-    pvc.yaml                      # PersistentVolumeClaim
-  adguard/
-    http-route.yaml               # Gateway API HTTPRoute
-    pvcs.yaml                     # PersistentVolumeClaims
-  scrypted/
-    http-route.yaml               # Gateway API HTTPRoute
-    pvcs.yaml                     # PersistentVolumeClaims
-  monitoring/
-    http-route.yaml               # Gateway API HTTPRoute (Grafana)
-    pvcs.yaml                     # PersistentVolumeClaims
-    dashboard-homelab.yaml        # Grafana dashboard ConfigMap
+argocd/apps/
+  root.yaml                       # App-of-apps (applied once by hand)
+  manifests.yaml                  # ApplicationSet: one Application per manifests/<dir>
+  <release>.yaml                  # One Application per Helm chart (Renovate bumps targetRevision)
+environments/local/values/
+  <release>/values.yaml           # Helm values per release
+manifests/<namespace>/            # Plain manifests: routes, PVCs, certs, KEDA objects, ExternalSecrets
+scripts/openbao-bootstrap.sh      # One-time OpenBao init + config (idempotent)
+renovate.json
 ```
+
+PVCs carry `argocd.argoproj.io/sync-options: Prune=false,Delete=false`, so Argo CD never deletes data volumes. Removing an Application or a `manifests/` dir orphans its resources rather than deleting them.
 
 ## Secrets
 
-All secrets are stored in Kubernetes and referenced by name — no secret values live in this repository.
+No secret values live in this repository. Each Secret below comes from an `ExternalSecret` in `manifests/<namespace>/` that reads OpenBao `secret/<namespace>/<name>`:
 
 | Secret | Used by |
 |---|---|
-| `cloudflare-api-token` | cert-manager (DNS-01 challenge) |
-| `grafana-admin` | Grafana admin credentials |
-| `grafana-smtp` | Grafana SMTP password |
-| `homarr-secret` | Homarr encryption key |
-| `openclaw-gateway` | n8n access to the OpenClaw Gateway |
+| `cert-manager/cloudflare-api-token` | cert-manager (DNS-01 challenge) |
+| `monitoring/grafana-admin` | Grafana admin credentials |
+| `monitoring/grafana-smtp` | Grafana SMTP password |
+| `homarr/homarr-secret` | Homarr encryption key |
+| `n8n/openclaw-gateway` | n8n access to the OpenClaw Gateway |
+| `freellmapi/freellmapi` | FreeLLMAPI encryption key |
+
+Add a secret:
+
+```bash
+# 1. write it to OpenBao (or use the UI)
+kubectl -n openbao exec -it openbao-0 -- sh -c 'BAO_TOKEN=<root token> bao kv put secret/<ns>/<name> key=value'
+# 2. add manifests/<ns>/external-secret-<name>.yaml (copy an existing one), commit, merge
+```
 
 ## Usage
 
+Day to day: edit values or manifests, open a PR, merge, and Argo CD applies it. Renovate PRs work the same way.
+
+Fresh cluster bootstrap:
+
 ```bash
-# Deploy all Helm releases (does not apply manifests/)
-helmfile -e local apply
+helm repo add argo https://argoproj.github.io/argo-helm
+helm repo add external-secrets https://charts.external-secrets.io
+helm repo add openbao https://openbao.github.io/openbao-helm
 
-# Apply the plain manifests (routes, PVCs, certificates, KEDA objects)
-kubectl apply -R -f manifests/
+# 1. External Secrets + the one hand-made secret (1Password service-account token)
+helm install external-secrets external-secrets/external-secrets -n external-secrets --create-namespace --wait
+kubectl -n external-secrets create secret generic onepassword-sa-token --from-literal=token="$(tr -d '\n' < ~/.config/op/sa-token)"
+kubectl apply -f manifests/external-secrets/ -f manifests/openbao/unseal-key.yaml   # needs the openbao namespace
 
-# Fresh cluster: releases use existingClaim, so the PVCs must exist first
-for ns in adguard monitoring n8n scrypted jellyfin homarr; do kubectl create namespace $ns; done
-for f in manifests/*/pvc*.yaml; do kubectl apply -f "$f"; done
-helmfile -e local apply
-kubectl apply -R -f manifests/
+# 2. OpenBao, then init + configure (restore a raft snapshot here if you have one)
+helm install openbao openbao/openbao -n openbao -f environments/local/values/openbao/values.yaml
+./scripts/openbao-bootstrap.sh
 
-# Deploy only infra components (includes AdGuard)
-helmfile -e local apply -l domain=infra
-
-# Deploy only apps
-helmfile -e local apply -l domain=apps
-
-# Deploy a single release
-helmfile -e local apply -l component=jellyfin
+# 3. Argo CD, then hand everything else to it
+helm install argocd argo/argo-cd -n argocd --create-namespace -f environments/local/values/argocd/values.yaml --wait
+kubectl apply -f argocd/apps/root.yaml
 ```
+
+Argo CD adopts the bootstrap releases above, since release names match.
