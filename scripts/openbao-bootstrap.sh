@@ -2,6 +2,7 @@
 # One-time OpenBao setup. Safe to re-run.
 #  - init (static auto-unseal) and save root token + recovery key to 1Password "server" vault
 #  - KV v2 at secret/, Kubernetes auth, read-only role for External Secrets
+#  - snapshot-only role for the backup CronJob
 # Needs: kubectl, jq, op (service-account token in ~/.config/op/sa-token)
 set -euo pipefail
 export OP_SERVICE_ACCOUNT_TOKEN=${OP_SERVICE_ACCOUNT_TOKEN:-$(tr -d '\n' < ~/.config/op/sa-token)}
@@ -37,4 +38,13 @@ bao write auth/kubernetes/role/external-secrets \
   bound_service_account_names=external-secrets \
   bound_service_account_namespaces=external-secrets \
   policies=external-secrets ttl=1h </dev/null
+
+# Daily snapshot CronJob (manifests/openbao/backup-cronjob.yaml): can only take snapshots
+bao policy write openbao-backup - <<'EOF'
+path "sys/storage/raft/snapshot" { capabilities = ["read"] }
+EOF
+bao write auth/kubernetes/role/openbao-backup \
+  bound_service_account_names=openbao-backup \
+  bound_service_account_namespaces=openbao \
+  policies=openbao-backup ttl=10m </dev/null
 echo "OpenBao configured"
