@@ -1,0 +1,20 @@
+# Static auto-unseal key (64 hex chars) from 1Password. Orphan + Retain so the
+# Secret survives an ExternalSecret deletion or a 1Password outage.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: openbao-unseal
+  namespace: openbao
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: onepassword
+  target:
+    name: openbao-unseal
+    creationPolicy: Orphan
+    deletionPolicy: Retain
+  data:
+    - secretKey: key
+      remoteRef:
+        key: OpenBao unseal key/password

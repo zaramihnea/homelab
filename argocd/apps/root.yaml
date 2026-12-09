@@ -1,0 +1,20 @@
+# App-of-apps: syncs every Application in argocd/apps (including itself).
+# Bootstrap once with: kubectl apply -f argocd/apps/root.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  source:
+    repoURL: https://github.com/zaramihnea/homelab.git
+    targetRevision: main
+    path: argocd/apps
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
