@@ -4,7 +4,7 @@ controllers:
       app:
         image:
           repository: docker.n8n.io/n8nio/n8n
-          tag: 2.46.7
+          tag: 2.50.8
           pullPolicy: IfNotPresent
         resources:
           requests:
