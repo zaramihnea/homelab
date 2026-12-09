@@ -1,0 +1,90 @@
+# Weekly (Sunday) OpenBao raft snapshot -> 1Password document "OpenBao snapshot" (vault "server").
+# The snapshot is encrypted by OpenBao; restoring it needs the unseal key (also in 1Password).
+# Needs Secret openbao/onepassword-sa-token (key "token"), created by hand like the one in external-secrets.
+# Restore: see README, "OpenBao backup and restore".
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: openbao-backup
+  namespace: openbao
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: openbao-backup
+  namespace: openbao
+spec:
+  schedule: "17 3 * * 0"
+  timeZone: Europe/Bucharest
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      ttlSecondsAfterFinished: 86400
+      template:
+        spec:
+          serviceAccountName: openbao-backup
+          restartPolicy: Never
+          volumes:
+            - name: backup
+              emptyDir:
+                medium: Memory
+                sizeLimit: 64Mi
+          initContainers:
+            - name: snapshot
+              image: quay.io/openbao/openbao:2.7.3
+              env:
+                - name: BAO_ADDR
+                  value: http://openbao-active.openbao.svc:8200
+              command:
+                - sh
+                - -ec
+                - |
+                  BAO_TOKEN=$(bao write -field=token auth/kubernetes/login role=openbao-backup \
+                    jwt=@/var/run/secrets/kubernetes.io/serviceaccount/token)
+                  export BAO_TOKEN
+                  bao operator raft snapshot save /backup/openbao.snap
+                  # upload container runs as another uid; file is encrypted and in-memory only
+                  chmod 0644 /backup/openbao.snap
+                  ls -l /backup/openbao.snap
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+          containers:
+            - name: upload
+              image: 1password/op:2.43.0
+              env:
+                - name: OP_SERVICE_ACCOUNT_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: onepassword-sa-token
+                      key: token
+              command:
+                - sh
+                - -ec
+                - |
+                  f=/backup/openbao-$(date -u +%Y%m%dT%H%M%SZ).snap
+                  cp /backup/openbao.snap "$f"
+                  if op item get "OpenBao snapshot" --vault server >/dev/null 2>&1; then
+                    op document edit "OpenBao snapshot" "$f" --vault server --file-name "$(basename "$f")"
+                  else
+                    op document create "$f" --vault server --title "OpenBao snapshot" --tags openbao,homelab,backup
+                  fi
+                  echo "uploaded $(basename "$f")"
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi

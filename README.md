@@ -36,7 +36,7 @@ Renovate (Mend GitHub App, config in `renovate.json`) opens PRs for chart versio
 
 **OpenBao** (KV v2 at `secret/`, raft storage on a PVC) holds app secrets at `secret/<namespace>/<secret-name>`. **External Secrets Operator** syncs them into ordinary Kubernetes `Secret`s via the `openbao` ClusterSecretStore (Kubernetes auth, read-only policy).
 
-OpenBao auto-unseals with a static key, so pod and node restarts need no manual step. The key's source of truth is 1Password (vault `server`, item "OpenBao unseal key"). ESO copies it into `openbao/openbao-unseal` through the `onepassword` ClusterSecretStore. The only secret created by hand is that store's service-account token (`external-secrets/onepassword-sa-token`).
+OpenBao auto-unseals with a static key, so pod and node restarts need no manual step. The key's source of truth is 1Password (vault `server`, item "OpenBao unseal key"). ESO copies it into `openbao/openbao-unseal` through the `onepassword` ClusterSecretStore. The only secret created by hand is the 1Password service-account token, stored twice: `external-secrets/onepassword-sa-token` for that store and `openbao/onepassword-sa-token` for the backup job.
 
 ## Stack
 
@@ -103,6 +103,22 @@ kubectl -n openbao exec -it openbao-0 -- sh -c 'BAO_TOKEN=<root token> bao kv pu
 # 2. add manifests/<ns>/external-secret-<name>.yaml (copy an existing one), commit, merge
 ```
 
+### OpenBao backup and restore
+
+The `openbao-backup` CronJob (`manifests/openbao/backup-cronjob.yaml`) takes a raft snapshot weekly, Sundays at 03:17 (Europe/Bucharest), and replaces the file in the 1Password document "OpenBao snapshot" (vault `server`). Earlier weeks are in the item's history in 1Password. The snapshot is encrypted by OpenBao and only restores with the unseal key. The job logs into OpenBao with a snapshot-only role.
+
+Run a backup now: `kubectl -n openbao create job --from=cronjob/openbao-backup openbao-backup-manual`
+
+Restore (after a fresh OpenBao install, before `openbao-bootstrap.sh`):
+
+```bash
+# init the empty instance to get a temporary token, then restore over it
+TMP=$(kubectl -n openbao exec openbao-0 -- bao operator init -format=json -recovery-shares=1 -recovery-threshold=1 | jq -r .root_token)
+op document get "OpenBao snapshot" --vault server | kubectl -n openbao exec -i openbao-0 -- sh -c 'cat > /tmp/snap'
+kubectl -n openbao exec openbao-0 -- env BAO_TOKEN="$TMP" bao operator raft snapshot restore -force /tmp/snap
+# everything is back, including the root token in 1Password "OpenBao root token"
+```
+
 ## Usage
 
 Day to day: edit values or manifests, open a PR, merge, and Argo CD applies it. Renovate PRs work the same way.
@@ -119,7 +135,8 @@ helm install external-secrets external-secrets/external-secrets -n external-secr
 kubectl -n external-secrets create secret generic onepassword-sa-token --from-literal=token="$(tr -d '\n' < ~/.config/op/sa-token)"
 kubectl apply -f manifests/external-secrets/ -f manifests/openbao/unseal-key.yaml   # needs the openbao namespace
 
-# 2. OpenBao, then init + configure (restore a raft snapshot here if you have one)
+# 2. OpenBao, then init + configure (or restore a snapshot, see "OpenBao backup and restore")
+kubectl -n openbao create secret generic onepassword-sa-token --from-literal=token="$(tr -d '\n' < ~/.config/op/sa-token)"
 helm install openbao openbao/openbao -n openbao -f environments/local/values/openbao/values.yaml
 ./scripts/openbao-bootstrap.sh
 
