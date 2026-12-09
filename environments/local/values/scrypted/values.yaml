@@ -4,7 +4,7 @@ controllers:
       app:
         image:
           repository: ghcr.io/koush/scrypted
-          tag: v0.147.0-noble-full
+          tag: v0.151.0-noble-full
           pullPolicy: IfNotPresent
         resources:
           requests:
