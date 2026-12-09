@@ -11,14 +11,14 @@ controllers:
             cpu: 5m
             memory: 256Mi
           limits:
-            cpu: 100m
+            cpu: 1000m
             memory: 1Gi
         env:
           TZ: Europe/Bucharest
           N8N_HOST: "0.0.0.0"
           N8N_SECURE_COOKIE: "false"
           NODE_ENV: production
-          WEBHOOK_URL: "https://n8n.home.zaramihnea.dev/"
+          N8N_WEBHOOK_URL: "https://n8n.home.zaramihnea.dev/"
           N8N_PROXY_HOPS: "1"
           N8N_RUNNERS_GRANT_TOKEN_TTL: "120"
           OPENCLAW_GATEWAY_URL: "ws://192.168.0.12:18789"
