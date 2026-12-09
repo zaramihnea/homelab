@@ -8,11 +8,19 @@
       "/^argocd/.+\\.ya?ml$/"
     ]
   },
-  "kubernetes": {
-    "managerFilePatterns": [
-      "/^manifests/.+\\.ya?ml$/"
-    ]
-  },
+  "customManagers": [
+    {
+      "description": "Container images in plain manifests (only image: lines, not apiVersion/kind)",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^manifests/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "image:\\s*[\"']?(?<depName>[^\\s:\"'@]+(?::\\d+/[^\\s:\"'@]+)?):(?<currentValue>[^\\s\"'@]+)[\"']?"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
   "packageRules": [
     {
       "description": "Argo CD's own chart and OpenBao: label so they stand out in review",
