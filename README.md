@@ -34,7 +34,7 @@ Renovate (Mend GitHub App, config in `renovate.json`) opens PRs for chart versio
 
 ### CI
 
-Every PR runs `.github/workflows/ci.yaml` (scripts in `scripts/ci/`):
+Every PR and every push to `main` runs `.github/workflows/ci.yaml` (scripts in `scripts/ci/`). On `main` there is nothing to diff, so `render` only renders and validates; the run also refreshes the caches PRs start from.
 
 | Job | What it does | Blocks merge |
 |---|---|---|

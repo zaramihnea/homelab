@@ -2,6 +2,10 @@ name: ci
 
 on:
   pull_request:
+  # Also on main: checks the result of merging several PRs, and saves the chart
+  # and Trivy caches where every PR can restore them (PR caches are PR-only).
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -9,7 +13,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Superseded PR pushes are cancelled; every commit on main gets its own result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # renovate: datasource=github-releases depName=helm/helm
