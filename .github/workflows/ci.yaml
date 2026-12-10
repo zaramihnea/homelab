@@ -1,0 +1,166 @@
+name: ci
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  # renovate: datasource=github-releases depName=helm/helm
+  HELM_VERSION: 4.1.4
+  # renovate: datasource=github-releases depName=aquasecurity/trivy
+  TRIVY_VERSION: 0.77.0
+  # renovate: datasource=github-releases depName=yannh/kubeconform
+  KUBECONFORM_VERSION: 0.8.0
+  # renovate: datasource=github-releases depName=gitleaks/gitleaks
+  GITLEAKS_VERSION: 8.30.1
+  # renovate: datasource=github-releases depName=rhysd/actionlint
+  ACTIONLINT_VERSION: 1.7.12
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: scripts/ci/requirements.txt
+      - run: pip install -r scripts/ci/requirements.txt
+      - name: yamllint
+        run: yamllint --format github .
+      - name: actionlint
+        run: |
+          curl -sSfL "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" | tar xz actionlint
+          ./actionlint -color
+
+  # The repo is public: a token committed anywhere in history is already leaked.
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: gitleaks (full history)
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar xz gitleaks
+          ./gitleaks git --redact --no-banner --exit-code 1 .
+
+  # Renders every Argo CD app for main and for the PR, comments the difference,
+  # reports new Trivy findings, then validates the PR's render with kubeconform.
+  render:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      OUT: ${{ github.workspace }}/.render
+      RENDER_CACHE: ${{ github.workspace }}/.render-cache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: scripts/ci/requirements.txt
+      - run: pip install -r scripts/ci/requirements.txt
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v${{ env.HELM_VERSION }}
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v${{ env.TRIVY_VERSION }}
+          cache: true
+      - name: Cache charts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .render-cache
+          key: charts-${{ hashFiles('argocd/apps/*.yaml') }}
+          restore-keys: charts-
+      - name: Cache Trivy DB
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/trivy
+          key: trivy-db-${{ github.run_id }}
+          restore-keys: trivy-db-
+
+      - name: Render PR
+        run: |
+          python3 scripts/ci/render.py . "$OUT/head"
+          cp -r manifests "$OUT/head/_manifests"
+
+      - name: Render main
+        id: base
+        if: github.event_name == 'pull_request'
+        run: |
+          # The checkout is GitHub's merge commit; its first parent is main.
+          git worktree add -q "$RUNNER_TEMP/base-src" HEAD^1
+          if python3 scripts/ci/render.py "$RUNNER_TEMP/base-src" "$OUT/base"; then
+            cp -r "$RUNNER_TEMP/base-src/manifests" "$OUT/base/_manifests"
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::main does not render, so there is no diff to show"
+          fi
+
+      - name: Diff and security report
+        if: steps.base.outputs.ok == 'true'
+        run: |
+          python3 scripts/ci/diff.py "$OUT/base" "$OUT/head" "$OUT/diff.md" "$OUT/full.diff"
+
+          trivy config --quiet --severity HIGH,CRITICAL --format json -o "$OUT/misconfig-base.json" "$OUT/base"
+          trivy config --quiet --severity HIGH,CRITICAL --format json -o "$OUT/misconfig-head.json" "$OUT/head"
+
+          python3 scripts/ci/images.py "$OUT/base" > "$OUT/images-base.txt"
+          python3 scripts/ci/images.py "$OUT/head" > "$OUT/images-head.txt"
+          comm -13 "$OUT/images-base.txt" "$OUT/images-head.txt" > "$OUT/images-new.txt"
+          scripts/ci/scan-images.sh "$OUT/images-new.txt" "$OUT/scans"
+
+          {
+            cat "$OUT/diff.md"
+            echo
+            python3 scripts/ci/security.py config "$OUT/misconfig-base.json" "$OUT/misconfig-head.json"
+            echo
+            echo "### New images"
+            echo
+            if [ -s "$OUT/images-new.txt" ]; then
+              python3 scripts/ci/security.py images "$OUT/scans"
+            else
+              echo "This PR adds or changes no container image."
+            fi
+          } > "$OUT/comment.md"
+          cat "$OUT/comment.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment on PR
+        # Fork PRs get a read-only token; their report stays in the job summary.
+        if: steps.base.outputs.ok == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c # v4.0.0
+        with:
+          header: rendered-diff
+          path: .render/comment.md
+
+      - name: Upload full diff
+        if: steps.base.outputs.ok == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rendered-diff
+          path: .render/full.diff
+          retention-days: 14
+
+      - name: kubeconform
+        run: |
+          curl -sSfL "https://github.com/yannh/kubeconform/releases/download/v${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" | tar xz kubeconform
+          # CRD-based kinds (HTTPRoute, ExternalSecret, ...) are checked against the
+          # datree catalog; kinds it lacks are skipped rather than failed.
+          ./kubeconform -strict -summary -ignore-missing-schemas \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            "$OUT/head"

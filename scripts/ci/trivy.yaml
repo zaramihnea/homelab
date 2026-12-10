@@ -1,0 +1,21 @@
+# Shared Trivy settings for scan-images.sh
+quiet: true
+severity:
+  - HIGH
+  - CRITICAL
+scan:
+  scanners:
+    - vuln
+vulnerability:
+  ignore-unfixed: true
+image:
+  source:
+    - remote
+# Docker Hub rate-limits anonymous pulls; Google's public mirror does not.
+registry:
+  mirrors:
+    index.docker.io:
+      - mirror.gcr.io
+    # n8n's registry fronts the same Docker Hub repo (n8nio/n8n)
+    docker.n8n.io:
+      - mirror.gcr.io

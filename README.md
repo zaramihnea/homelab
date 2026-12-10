@@ -32,6 +32,20 @@ Argo CD watches `main` of this repo. `argocd/apps/root.yaml` is an app-of-apps: 
 
 Renovate (Mend GitHub App, config in `renovate.json`) opens PRs for chart versions in `argocd/apps/*.yaml` and image tags in the values files. Merge the PR and Argo CD rolls it out. Nothing auto-merges.
 
+### CI
+
+Every PR runs `.github/workflows/ci.yaml` (scripts in `scripts/ci/`):
+
+| Job | What it does | Blocks merge |
+|---|---|---|
+| `lint` | yamllint on all YAML, actionlint on the workflows | yes |
+| `secrets` | gitleaks over the full git history (the repo is public) | yes |
+| `render` | Renders every Argo CD app with `helm template` for `main` and for the PR, and posts a per-resource diff as a PR comment. The comment also lists HIGH/CRITICAL Trivy misconfigurations the PR adds and CVEs in images the PR introduces. Then kubeconform validates the PR's render and `manifests/`, CRDs included | only kubeconform |
+
+The full untruncated diff is attached to each run as the `rendered-diff` artifact. Charts are rendered with the cluster's Kubernetes version and API list (`scripts/ci/api-versions.txt`, from `kubectl api-versions`), so refresh that file after adding a CRD-providing chart.
+
+`.github/workflows/image-scan.yaml` runs every Monday and Trivy-scans every image deployed from `main`, because new CVEs appear in images that haven't changed. It rewrites one open issue labelled `image-scan` with the results.
+
 ### Secrets
 
 **OpenBao** (KV v2 at `secret/`, raft storage on a PVC) holds app secrets at `secret/<namespace>/<secret-name>`. **External Secrets Operator** syncs them into ordinary Kubernetes `Secret`s via the `openbao` ClusterSecretStore (Kubernetes auth, read-only policy).
@@ -43,7 +57,7 @@ OpenBao auto-unseals with a static key, so pod and node restarts need no manual 
 | Layer | Tool |
 |---|---|
 | Orchestration | k3s |
-| Deployment | Helmfile |
+| Deployment | Argo CD (app-of-apps) |
 | Ingress | Traefik (Gateway API) |
 | TLS | cert-manager + Let's Encrypt (Cloudflare DNS-01) |
 | Storage | OpenEBS hostpath |
