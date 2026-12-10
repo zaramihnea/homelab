@@ -10,6 +10,11 @@ import pathlib
 import sys
 
 
+def warn(title, msg):
+    """GitHub Actions warning annotation: shows on the check run, never fails it."""
+    print(f"::warning title={title}::{msg}", file=sys.stderr)
+
+
 def misconfigs(path):
     out = {}
     for r in json.loads(pathlib.Path(path).read_text()).get("Results") or []:
@@ -29,6 +34,7 @@ def config(base, head):
     print("Findings present in this PR's render but not in `main`'s. Informational, not blocking.\n")
     print("| Severity | Rule | File | Detail |\n|---|---|---|---|")
     for (target, rule, msg), (sev, title) in sorted(new.items(), key=lambda kv: (kv[1][0] != "CRITICAL", kv[0])):
+        warn(f"Trivy {sev} {rule}", f"{target}: {msg}")
         print(f"| {sev} | [{rule}](https://avd.aquasec.com/misconfig/{rule.lower()}) {title} | {target} | {msg.replace('|', '/')} |")
 
 
@@ -50,6 +56,8 @@ def images(d):
     for name, c, h, ids in sorted(rows, key=lambda r: (-r[1], -r[2], r[0])):
         shown = ", ".join(f"[{i}](https://avd.aquasec.com/nvd/{i.lower()})" for i in ids[:5]) + (" …" if len(ids) > 5 else "")
         print(f"| `{name}` | {c} | {h} | {shown} |")
+        if c or h:
+            warn("Trivy CVEs", f"{name}: {c} critical, {h} high (fixable)")
     for name in failed:
         print(f"| `{name}` | ? | ? | scan failed, see the workflow log |")
 

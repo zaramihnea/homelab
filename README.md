@@ -40,7 +40,7 @@ Every PR and every push to `main` runs `.github/workflows/ci.yaml` (scripts in `
 |---|---|---|
 | `lint` | yamllint on all YAML, actionlint on the workflows | yes |
 | `secrets` | gitleaks over the full git history (the repo is public) | yes |
-| `render` | Renders every Argo CD app with `helm template` for `main` and for the PR, and posts a per-resource diff as a PR comment. The comment also lists HIGH/CRITICAL Trivy misconfigurations the PR adds and CVEs in images the PR introduces. Then kubeconform validates the PR's render and `manifests/`, CRDs included | only kubeconform |
+| `render` | Renders every Argo CD app with `helm template` for `main` and for the PR, and posts a per-resource diff as a PR comment. The comment also lists HIGH/CRITICAL Trivy misconfigurations the PR adds and CVEs in images the PR introduces. Then kubeconform validates the PR's render and `manifests/`, CRDs included | yes if a chart fails to render or kubeconform fails. The diff comment and Trivy only add ⚠ warnings |
 
 The full untruncated diff is attached to each run as the `rendered-diff` artifact. Charts are rendered with the cluster's Kubernetes version and API list (`scripts/ci/api-versions.txt`, from `kubectl api-versions`), so refresh that file after adding a CRD-providing chart.
 

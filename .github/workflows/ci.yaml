@@ -82,6 +82,7 @@ jobs:
         with:
           version: v${{ env.HELM_VERSION }}
       - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        continue-on-error: true # Trivy never blocks a merge
         with:
           version: v${{ env.TRIVY_VERSION }}
           cache: true
@@ -116,44 +117,60 @@ jobs:
             echo "::warning::main does not render, so there is no diff to show"
           fi
 
-      - name: Diff and security report
+      # Everything from here to kubeconform is informational: continue-on-error
+      # keeps a Trivy, GitHub API or diff problem from blocking the merge.
+      - name: Diff
+        id: diff
         if: steps.base.outputs.ok == 'true'
-        run: |
-          python3 scripts/ci/diff.py "$OUT/base" "$OUT/head" "$OUT/diff.md" "$OUT/full.diff"
+        continue-on-error: true
+        run: python3 scripts/ci/diff.py "$OUT/base" "$OUT/head" "$OUT/diff.md" "$OUT/full.diff"
 
+      - name: Trivy (warnings only)
+        id: trivy
+        if: steps.base.outputs.ok == 'true'
+        continue-on-error: true
+        run: |
           trivy config --quiet --severity HIGH,CRITICAL --format json -o "$OUT/misconfig-base.json" "$OUT/base"
           trivy config --quiet --severity HIGH,CRITICAL --format json -o "$OUT/misconfig-head.json" "$OUT/head"
+          python3 scripts/ci/security.py config "$OUT/misconfig-base.json" "$OUT/misconfig-head.json" > "$OUT/trivy-config.md"
 
           python3 scripts/ci/images.py "$OUT/base" > "$OUT/images-base.txt"
           python3 scripts/ci/images.py "$OUT/head" > "$OUT/images-head.txt"
           comm -13 "$OUT/images-base.txt" "$OUT/images-head.txt" > "$OUT/images-new.txt"
-          scripts/ci/scan-images.sh "$OUT/images-new.txt" "$OUT/scans"
+          if [ -s "$OUT/images-new.txt" ]; then
+            scripts/ci/scan-images.sh "$OUT/images-new.txt" "$OUT/scans"
+            python3 scripts/ci/security.py images "$OUT/scans" > "$OUT/trivy-images.md"
+          else
+            echo "This PR adds or changes no container image." > "$OUT/trivy-images.md"
+          fi
 
+      - name: Build comment
+        if: steps.base.outputs.ok == 'true'
+        continue-on-error: true
+        run: |
           {
-            cat "$OUT/diff.md"
+            cat "$OUT/diff.md" 2>/dev/null || printf '### Rendered diff\n\nDiff failed, see the job log.\n'
             echo
-            python3 scripts/ci/security.py config "$OUT/misconfig-base.json" "$OUT/misconfig-head.json"
+            cat "$OUT/trivy-config.md" 2>/dev/null || printf '### New Trivy misconfigurations\n\nTrivy did not run, see the job log.\n'
             echo
             echo "### New images"
             echo
-            if [ -s "$OUT/images-new.txt" ]; then
-              python3 scripts/ci/security.py images "$OUT/scans"
-            else
-              echo "This PR adds or changes no container image."
-            fi
+            cat "$OUT/trivy-images.md" 2>/dev/null || echo "Trivy did not run, see the job log."
           } > "$OUT/comment.md"
           cat "$OUT/comment.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Comment on PR
         # Fork PRs get a read-only token; their report stays in the job summary.
         if: steps.base.outputs.ok == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
         uses: marocchino/sticky-pull-request-comment@ce9fea08e4be7d9049893dc16adce10d344b6b2c # v4.0.0
         with:
           header: rendered-diff
           path: .render/comment.md
 
       - name: Upload full diff
-        if: steps.base.outputs.ok == 'true'
+        if: steps.diff.outcome == 'success'
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rendered-diff
