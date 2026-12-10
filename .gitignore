@@ -21,3 +21,7 @@ Thumbs.db
 charts/
 .helmfile-cache/
 graphify-out/
+
+# CI render output
+.render/
+.render-cache/

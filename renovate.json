@@ -1,7 +1,8 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "config:recommended"
+    "config:recommended",
+    "helpers:pinGitHubActionDigests"
   ],
   "argocd": {
     "managerFilePatterns": [
@@ -19,6 +20,17 @@
         "image:\\s*[\"']?(?<depName>[^\\s:\"'@]+(?::\\d+/[^\\s:\"'@]+)?):(?<currentValue>[^\\s\"'@]+)[\"']?"
       ],
       "datasourceTemplate": "docker"
+    },
+    {
+      "description": "Tool versions in workflows, marked with a `# renovate:` comment",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+\\w+: \"?(?<currentValue>[^\"\\s]+)\"?"
+      ],
+      "extractVersionTemplate": "^v?(?<version>.+)$"
     }
   ],
   "packageRules": [

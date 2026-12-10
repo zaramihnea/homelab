@@ -1,0 +1,78 @@
+name: image-scan
+
+# New CVEs are published against images that haven't changed, so scan everything
+# running on main every week, not only what a PR touches. Results go to one
+# pinned-style issue that is rewritten each run.
+on:
+  schedule:
+    - cron: "17 5 * * 1" # Mondays 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  # renovate: datasource=github-releases depName=helm/helm
+  HELM_VERSION: 4.1.4
+  # renovate: datasource=github-releases depName=aquasecurity/trivy
+  TRIVY_VERSION: 0.77.0
+  OUT: ${{ github.workspace }}/.render
+  RENDER_CACHE: ${{ github.workspace }}/.render-cache
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: scripts/ci/requirements.txt
+      - run: pip install -r scripts/ci/requirements.txt
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v${{ env.HELM_VERSION }}
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v${{ env.TRIVY_VERSION }}
+          cache: true
+      - name: Cache charts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .render-cache
+          key: charts-${{ hashFiles('argocd/apps/*.yaml') }}
+          restore-keys: charts-
+
+      - name: Render and list images
+        run: |
+          python3 scripts/ci/render.py . "$OUT/main"
+          cp -r manifests "$OUT/main/_manifests"
+          python3 scripts/ci/images.py "$OUT/main" > "$OUT/images.txt"
+          echo "$(wc -l < "$OUT/images.txt") images"
+
+      - name: Scan
+        run: scripts/ci/scan-images.sh "$OUT/images.txt" "$OUT/scans"
+
+      - name: Update report issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "Weekly Trivy scan of every image deployed from \`main\`, updated $(date -u +%F). [Run log]($RUN_URL)"
+            echo
+            echo "Fix by bumping the image or chart (Renovate usually has a PR open already)."
+            echo
+            python3 scripts/ci/security.py images "$OUT/scans"
+          } > "$OUT/report.md"
+          cat "$OUT/report.md" >> "$GITHUB_STEP_SUMMARY"
+
+          gh label create image-scan --color B60205 --description "Weekly image CVE report" 2>/dev/null || true
+          issue=$(gh issue list --label image-scan --state open --json number --jq '.[0].number')
+          if [ -n "$issue" ]; then
+            gh issue edit "$issue" --body-file "$OUT/report.md"
+          else
+            gh issue create --title "Image vulnerability report" --label image-scan --body-file "$OUT/report.md"
+          fi
