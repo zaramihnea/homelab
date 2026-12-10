@@ -14,7 +14,7 @@ permissions:
 
 env:
   # renovate: datasource=github-releases depName=helm/helm
-  HELM_VERSION: 4.1.4
+  HELM_VERSION: 4.3.3
   # renovate: datasource=github-releases depName=aquasecurity/trivy
   TRIVY_VERSION: 0.77.0
   OUT: ${{ github.workspace }}/.render
