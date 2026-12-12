@@ -1,0 +1,105 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: backup-script
+  namespace: backup
+data:
+  backup.py: |
+    """Daily app-data backup to /backup (hostPath /data/backups on the second disk).
+
+    One <namespace>__<claim>.tar.gz per OpenEBS hostpath volume. SQLite databases are
+    copied with SQLite's online backup API so a busy app doesn't give a torn copy
+    (falling back to the raw files when a WAL database can't be opened read-only).
+    Skipped: volumes in SKIP (Prometheus metrics are throwaway; Keycloak's Postgres files
+    are covered by the pg_dump the init container writes to /backup/.staging).
+    Keeps the newest KEEP dated folders.
+    """
+    import datetime
+    import json
+    import os
+    import pathlib
+    import shutil
+    import sqlite3
+    import ssl
+    import tarfile
+    import tempfile
+    import urllib.request
+
+    SKIP = {"keycloak/keycloak-postgres"}
+    SKIP_PREFIX = ("monitoring/prometheus-",)
+    KEEP = 14
+    ROOT = pathlib.Path("/backup")
+    SA = pathlib.Path("/var/run/secrets/kubernetes.io/serviceaccount")
+
+
+    def volumes():
+        req = urllib.request.Request(
+            "https://kubernetes.default.svc/api/v1/persistentvolumes",
+            headers={"Authorization": "Bearer " + (SA / "token").read_text()},
+        )
+        ctx = ssl.create_default_context(cafile=str(SA / "ca.crt"))
+        for pv in json.load(urllib.request.urlopen(req, context=ctx))["items"]:
+            ref, path = pv["spec"].get("claimRef"), (pv["spec"].get("local") or {}).get("path")
+            if ref and path and pv["status"].get("phase") == "Bound":
+                yield f"{ref['namespace']}/{ref['name']}", pathlib.Path("/volumes") / pathlib.Path(path).name
+
+
+    def is_sqlite(p):
+        try:
+            with open(p, "rb") as f:
+                return f.read(16) == b"SQLite format 3\x00"
+        except OSError:
+            return False
+
+
+    def sqlite_copy(p, tmp):
+        """Consistent copy via SQLite's backup API, or None if it can't be opened
+        read-only (WAL databases need a writable -shm); then the raw files are kept."""
+        copy = pathlib.Path(tmp) / "db"
+        try:
+            with sqlite3.connect(f"file:{p}?mode=ro", uri=True) as s, sqlite3.connect(copy) as d:
+                s.backup(d)
+            return copy
+        except sqlite3.OperationalError:
+            copy.unlink(missing_ok=True)
+            return None
+
+
+    def archive(src, dest):
+        copied = set()  # databases saved through the backup API: their -wal/-shm are folded in
+        with tarfile.open(dest, "w:gz") as tar, tempfile.TemporaryDirectory() as tmp:
+            for p in sorted(src.rglob("*")):  # "x.db" sorts before "x.db-wal"
+                arc = str(p.relative_to(src))
+                try:
+                    if p.is_file() and not p.is_symlink():
+                        if arc.rsplit("-", 1)[0] in copied and p.name.endswith(("-wal", "-shm", "-journal")):
+                            continue
+                        if is_sqlite(p) and (copy := sqlite_copy(p, tmp)):
+                            tar.add(copy, arcname=arc)
+                            copy.unlink()
+                            copied.add(arc)
+                            continue
+                    tar.add(p, arcname=arc, recursive=False)
+                except FileNotFoundError:
+                    pass  # deleted by the app while we walked (e.g. Loki compaction)
+
+
+    def main():
+        day = ROOT / datetime.date.today().isoformat()
+        day.mkdir(parents=True, exist_ok=True)
+        for name, src in volumes():
+            if name in SKIP or name.startswith(SKIP_PREFIX):
+                continue
+            archive(src, day / (name.replace("/", "__") + ".tar.gz"))
+            print("backed up", name)
+        staged = ROOT / ".staging" / "keycloak.dump"
+        shutil.move(staged, day / "keycloak__postgres.dump")
+        print("backed up keycloak/postgres (pg_dump)")
+        days = sorted(p for p in ROOT.iterdir() if p.is_dir() and p.name[:2] == "20")
+        for old in days[:-KEEP]:
+            shutil.rmtree(old)
+            print("pruned", old.name)
+        os.sync()
+
+
+    main()

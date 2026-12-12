@@ -1,6 +1,7 @@
-# Realm "homelab", applied by the keycloak-config job (keycloak-config-cli) after
-# every sync. Client secrets come from OpenBao secret/keycloak/oidc-clients.
-# Users are not managed here: they live only in Keycloak's database.
+# Realms "homelab" (app logins) and "master" (Keycloak admin console), applied by
+# the keycloak-config job (keycloak-config-cli) after every sync. Client secrets
+# come from OpenBao secret/keycloak/oidc-clients. Users are not managed here: they
+# live only in Keycloak's database.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -188,3 +189,51 @@ data:
               included.client.audience: oauth2-proxy
               id.token.claim: "false"
               access.token.claim: "true"
+  master.yaml: |
+    # Admin console realm: same lockout and password + one-time code as homelab.
+    # The keycloak-config job uses a client-credentials client, which skips this flow.
+    realm: master
+    bruteForceProtected: true
+    failureFactor: 5
+    waitIncrementSeconds: 60
+    maxFailureWaitSeconds: 900
+    passwordPolicy: "length(12)"
+
+    otpPolicyType: totp
+    otpPolicyAlgorithm: HmacSHA1
+    otpPolicyDigits: 6
+    otpPolicyPeriod: 30
+    browserFlow: browser-2fa
+    authenticationFlows:
+      - alias: browser-2fa
+        description: Cookie, or password followed by a one-time code
+        providerId: basic-flow
+        topLevel: true
+        builtIn: false
+        authenticationExecutions:
+          - authenticator: auth-cookie
+            requirement: ALTERNATIVE
+            priority: 10
+            authenticatorFlow: false
+            userSetupAllowed: false
+          - flowAlias: browser-2fa-forms
+            requirement: ALTERNATIVE
+            priority: 20
+            authenticatorFlow: true
+            userSetupAllowed: false
+      - alias: browser-2fa-forms
+        description: Password, then OTP
+        providerId: basic-flow
+        topLevel: false
+        builtIn: false
+        authenticationExecutions:
+          - authenticator: auth-username-password-form
+            requirement: REQUIRED
+            priority: 10
+            authenticatorFlow: false
+            userSetupAllowed: false
+          - authenticator: auth-otp-form
+            requirement: REQUIRED
+            priority: 20
+            authenticatorFlow: false
+            userSetupAllowed: false

@@ -16,7 +16,6 @@ controllers:
         env:
           TZ: Europe/Bucharest
           N8N_HOST: "0.0.0.0"
-          N8N_SECURE_COOKIE: "false"
           NODE_ENV: production
           N8N_WEBHOOK_URL: "https://n8n.home.zaramihnea.dev/"
           N8N_PROXY_HOPS: "1"

@@ -1,0 +1,131 @@
+# Daily backup of every app volume to /data/backups (the second disk, /dev/sda), 14 days
+# kept. Restore: scale the app to 0, untar <ns>__<claim>.tar.gz into the volume's folder
+# (kubectl get pv -> spec.local.path), scale back up. Keycloak: pg_restore the .dump.
+# A failed run shows up as the "Backup job failed" Grafana alert.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: backup
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: backup
+  namespace: backup
+---
+# list PersistentVolumes to map each volume folder to its app
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: backup-pv-reader
+rules:
+  - apiGroups: [""]
+    resources: ["persistentvolumes"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: backup-pv-reader
+subjects:
+  - kind: ServiceAccount
+    name: backup
+    namespace: backup
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: backup-pv-reader
+---
+# Keycloak database password (same OpenBao secret Keycloak uses)
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: keycloak-db
+  namespace: backup
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: keycloak-db
+  dataFrom:
+    - extract:
+        key: keycloak/db
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: apps-backup
+  namespace: backup
+spec:
+  schedule: "41 3 * * *"
+  timeZone: Europe/Bucharest
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          serviceAccountName: backup
+          restartPolicy: Never
+          initContainers:
+            - name: keycloak-db
+              image: postgres:19.0-alpine
+              command:
+                - sh
+                - -ec
+                - |
+                  mkdir -p /backup/.staging
+                  pg_dump -h keycloak-postgres.keycloak.svc -U keycloak -d keycloak -Fc -f /backup/.staging/keycloak.dump
+              env:
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: keycloak-db
+                      key: password
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 256Mi
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+          containers:
+            - name: volumes
+              image: python:3.15.3-alpine
+              command: ["python3", "/script/backup.py"]
+              # root: app volumes are owned by many different uids
+              securityContext:
+                runAsUser: 0
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 512Mi
+              volumeMounts:
+                - name: script
+                  mountPath: /script
+                  readOnly: true
+                - name: volumes
+                  mountPath: /volumes
+                  readOnly: true
+                - name: backup
+                  mountPath: /backup
+          volumes:
+            - name: script
+              configMap:
+                name: backup-script
+            - name: volumes
+              hostPath:
+                path: /mnt/volumes/k3s/openebs/local
+                type: Directory
+            - name: backup
+              hostPath:
+                path: /data/backups
+                type: DirectoryOrCreate

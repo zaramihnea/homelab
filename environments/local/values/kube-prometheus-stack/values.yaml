@@ -1,5 +1,21 @@
+# Alerts are Grafana-managed (manifests/monitoring/grafana-alert-rules.yaml) and go out
+# by email; there is no Alertmanager.
 alertmanager:
   enabled: false
+
+# Built into the k3s binary, not separate pods: Prometheus can't scrape them and their
+# "...Down" alerts would fire forever.
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+defaultRules:
+  disabled:
+    # always firing because Alertmanager is off on purpose
+    PrometheusNotConnectedToAlertmanagers: true
 
 grafana:
   admin:
@@ -12,6 +28,11 @@ grafana:
     datasources:
       alertmanager:
         enabled: false
+    # load alert rules from ConfigMaps labelled grafana_alert (monitoring namespace)
+    alerts:
+      enabled: true
+      label: grafana_alert
+      labelValue: "1"
   resources:
     requests:
       cpu: 5m
