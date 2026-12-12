@@ -87,6 +87,12 @@ controllers:
           repository: postgres
           tag: 18.7-alpine
           pullPolicy: IfNotPresent
+        # Start as the image's postgres user so the entrypoint skips gosu: on this
+        # node gosu hangs mid-switch (gid changed, uid still 0) and never starts postgres.
+        securityContext:
+          runAsUser: 70
+          runAsGroup: 70
+          runAsNonRoot: true
         env:
           POSTGRES_DB: keycloak
           POSTGRES_USER: keycloak
