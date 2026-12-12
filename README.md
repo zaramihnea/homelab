@@ -61,6 +61,14 @@ The realm, groups and OIDC clients are code: `manifests/keycloak/realm-homelab.y
 
 The Keycloak console admin (master realm) is in 1Password "Keycloak admin (homelab)".
 
+### Node
+
+The node itself is managed from git too:
+
+- **k3s version**: `manifests/system-upgrade/k3s-plan.yaml`. **system-upgrade-controller** replaces the k3s binary and restarts it when `version` changes. Renovate opens a PR for each new k3s patch and minor release. Go one minor version at a time.
+- **Host sysctls**: `manifests/node-tuning/daemonset.yaml` sets them on every boot (inotify limits, which Jellyfin needs).
+- **AppArmor on Ubuntu 26.04**: kernels from 7.0.0-41 on put containers under a stacked AppArmor label (`cri-containerd.apparmor.d//&unconfined`). The default containerd profile until v2.3.8 doesn't allow that label, so processes inside a container can't signal each other: gosu and Postgres hang, and Go programs log `SIGURG` denials. The fix ships in k3s v1.36.8 (containerd 2.3.8). Until then, Keycloak's Postgres runs with `appArmorProfile: Unconfined`. Remove that after the upgrade.
+
 ### Secrets
 
 **OpenBao** (KV v2 at `secret/`, raft storage on a PVC) holds app secrets at `secret/<namespace>/<secret-name>`. **External Secrets Operator** syncs them into ordinary Kubernetes `Secret`s via the `openbao` ClusterSecretStore (Kubernetes auth, read-only policy).
@@ -78,6 +86,7 @@ OpenBao auto-unseals with a static key, so pod and node restarts need no manual 
 | Storage | OpenEBS hostpath |
 | Monitoring | Prometheus + Grafana + Loki + Alloy |
 | DNS | AdGuard Home |
+| Node upgrades | system-upgrade-controller (k3s version in git) |
 | Autoscaling | KEDA + KEDA HTTP Add-on |
 | GitOps | Argo CD + Renovate |
 | SSO | Keycloak + oauth2-proxy (forward auth) |
