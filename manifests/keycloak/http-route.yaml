@@ -25,6 +25,18 @@ spec:
               type: ReplaceFullPath
               replaceFullPath: /realms/homelab/account
             statusCode: 302
+    - matches:
+        - path: {type: PathPrefix, value: /admin}
+        - path: {type: PathPrefix, value: /realms/master}
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: admin-networks
+      backendRefs:
+        - name: keycloak
+          port: 8080
     - backendRefs:
         - name: keycloak
           port: 8080
