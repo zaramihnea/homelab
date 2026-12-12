@@ -85,7 +85,7 @@ controllers:
       app:
         image:
           repository: postgres
-          tag: 19.0-alpine
+          tag: 18.7-alpine
           pullPolicy: IfNotPresent
         # Start as the image's postgres user so the entrypoint skips gosu: on this
         # node gosu hangs mid-switch (gid changed, uid still 0) and never starts postgres.
