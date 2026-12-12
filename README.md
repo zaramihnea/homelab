@@ -67,7 +67,8 @@ The node itself is managed from git too:
 
 - **k3s version**: `manifests/system-upgrade/k3s-plan.yaml`. **system-upgrade-controller** replaces the k3s binary and restarts it when `version` changes. Renovate opens a PR for each new k3s patch and minor release. Go one minor version at a time.
 - **Host sysctls**: `manifests/node-tuning/daemonset.yaml` sets them on every boot (inotify limits, which Jellyfin needs).
-- **AppArmor on Ubuntu 26.04**: kernels from 7.0.0-41 on put containers under a stacked AppArmor label (`cri-containerd.apparmor.d//&unconfined`). The default containerd profile until v2.3.8 doesn't allow that label, so processes inside a container can't signal each other: gosu and Postgres hang, and Go programs log `SIGURG` denials. The fix ships in k3s v1.36.8 (containerd 2.3.8). Until then, Keycloak's Postgres runs with `appArmorProfile: Unconfined`. Remove that after the upgrade.
+- **AppArmor on Ubuntu 26.04**. Before deploying PostgreSQL or Scrypted on a new node, run `sudo install -m 0644 scripts/apparmor/homelab /etc/apparmor.d/homelab` and `sudo apparmor_parser -r /etc/apparmor.d/homelab`. The two profiles allow signals between processes sharing each workload's stacked label. Retest the runtime default after upgrading containerd.
+
 
 ### Keycloak maintenance
 
