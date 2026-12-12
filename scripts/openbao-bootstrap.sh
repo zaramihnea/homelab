@@ -47,4 +47,21 @@ bao write auth/kubernetes/role/openbao-backup \
   bound_service_account_names=openbao-backup \
   bound_service_account_namespaces=openbao \
   policies=openbao-backup ttl=10m </dev/null
+
+# Keycloak login (realm homelab, client "openbao"): members of group "admins" get full access.
+# Needs Keycloak running; the client secret comes from its synced Secret.
+bao policy write admin - <<'EOF'
+path "*" { capabilities = ["create", "read", "update", "delete", "list", "sudo", "patch"] }
+EOF
+bao auth list -format=json </dev/null | jq -e '."oidc/"' >/dev/null \
+  || bao auth enable -description="Keycloak (homelab realm)" oidc </dev/null
+bao write auth/oidc/config oidc_discovery_url=https://auth.home.zaramihnea.dev/realms/homelab \
+  oidc_client_id=openbao default_role=admins \
+  oidc_client_secret="$(kubectl -n keycloak get secret keycloak-oidc-clients -o jsonpath='{.data.openbao}' | base64 -d)" </dev/null
+jq -n '{role_type:"oidc", user_claim:"preferred_username", groups_claim:"groups",
+  oidc_scopes:["profile","email","groups"], bound_claims_type:"string", bound_claims:{groups:["admins"]},
+  token_policies:["admin"], token_ttl:"8h", token_max_ttl:"24h",
+  allowed_redirect_uris:["https://openbao.home.zaramihnea.dev/ui/vault/auth/oidc/oidc/callback",
+                         "http://localhost:8250/oidc/callback"]}' | bao write auth/oidc/role/admins -
+bao auth tune -listing-visibility=unauth oidc/ </dev/null
 echo "OpenBao configured"

@@ -35,7 +35,12 @@ singleBinary:
     enabled: true
     storageClass: openebs-hostpath
     size: 2Gi
+    # Keep the logs volume if the StatefulSet is ever deleted or scaled down. Rendered
+    # explicitly as Retain: leaving the policy out would keep the old Delete on the live
+    # object (Helm-owned field, see the server-side apply note in the README).
     enableStatefulSetAutoDeletePVC: true
+    whenDeleted: Retain
+    whenScaled: Retain
 
 # Disable distributed components
 read:

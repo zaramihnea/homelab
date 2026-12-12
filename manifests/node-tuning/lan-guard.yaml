@@ -1,0 +1,55 @@
+# AdGuard runs on the host network (it serves DNS on :53), so its web UI on :8080 is
+# reachable at http://192.168.0.12:8080 from the LAN, skipping Traefik and the
+# Keycloak login. This keeps :8080 open only to the host itself and to pods
+# (10.42.0.0/16: Traefik, Homarr widgets), so the UI is only reachable through
+# https://adguard.home.zaramihnea.dev. Own nftables table; removed when the pod stops.
+# Scrypted (:11080/:10443) is left open on purpose: its app and HomeKit use the LAN address.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: lan-guard
+  namespace: node-tuning
+spec:
+  selector:
+    matchLabels:
+      app: lan-guard
+  template:
+    metadata:
+      labels:
+        app: lan-guard
+    spec:
+      hostNetwork: true
+      priorityClassName: system-node-critical
+      terminationGracePeriodSeconds: 5
+      containers:
+        - name: nft
+          image: alpine:3.25
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              apk add --no-cache -q nftables
+              nft delete table inet lan_guard 2>/dev/null || true
+              nft -f - <<'RULES'
+              table inet lan_guard {
+                chain input {
+                  type filter hook input priority filter - 5; policy accept;
+                  tcp dport 8080 fib saddr type local accept
+                  tcp dport 8080 ip saddr 10.42.0.0/16 accept
+                  tcp dport 8080 counter drop
+                }
+              }
+              RULES
+              nft list table inet lan_guard
+              trap 'nft delete table inet lan_guard; exit 0' TERM
+              while true; do sleep 3600 & wait; done
+          # changing the host firewall needs a privileged container on the host network
+          securityContext:
+            privileged: true
+          resources:
+            requests:
+              cpu: 1m
+              memory: 8Mi
+            limits:
+              memory: 64Mi

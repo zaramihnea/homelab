@@ -1,0 +1,494 @@
+# Grafana alert rules, loaded by Grafana's sidecar (label grafana_alert). Edit here,
+# not in the Grafana UI (provisioned rules are read-only there). Emails go to the
+# "grafana-default-email" contact point.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-alert-rules
+  namespace: monitoring
+  labels:
+    grafana_alert: "1"
+data:
+  homelab-rules.yaml: |
+    apiVersion: 1
+    groups:
+    - orgId: 1
+      name: Homelab rules
+      folder: Homelab
+      interval: 5m
+      rules:
+      - uid: dfjli1wzj3caod
+        title: High CPU Usage
+        condition: C
+        data:
+        - refId: A
+          relativeTimeRange:
+            from: 600
+            to: 0
+          datasourceUid: prometheus
+          model:
+            editorMode: code
+            expr: 100 - (avg(irate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)
+            instant: true
+            intervalMs: 1000
+            legendFormat: __auto
+            maxDataPoints: 43200
+            range: false
+            refId: A
+        - refId: C
+          datasourceUid: __expr__
+          model:
+            conditions:
+            - evaluator:
+                params:
+                - 80
+                type: gt
+              operator:
+                type: and
+              query:
+                params: []
+              reducer:
+                params: []
+                type: last
+              type: query
+            datasource:
+              type: __expr__
+              uid: __expr__
+            expression: A
+            intervalMs: 1000
+            maxDataPoints: 43200
+            refId: C
+            type: threshold
+        noDataState: OK
+        execErrState: Error
+        keepFiringFor: 5m
+        annotations:
+          description: 'CPU usage has been above 80% for more than 5 minutes.
+
+
+            http://grafana.home.zaramihnea.dev/d/homelab-overview'
+          summary: High CPU usage
+        isPaused: false
+        notification_settings:
+          receiver: grafana-default-email
+      - uid: efjlii0m1dqf4f
+        title: High RAM Usage
+        condition: C
+        data:
+        - refId: A
+          relativeTimeRange:
+            from: 600
+            to: 0
+          datasourceUid: prometheus
+          model:
+            editorMode: code
+            expr: avg((1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100)
+            instant: true
+            intervalMs: 1000
+            legendFormat: __auto
+            maxDataPoints: 43200
+            range: false
+            refId: A
+        - refId: C
+          datasourceUid: __expr__
+          model:
+            conditions:
+            - evaluator:
+                params:
+                - 85
+                type: gt
+              operator:
+                type: and
+              query:
+                params: []
+              reducer:
+                params: []
+                type: last
+              type: query
+            datasource:
+              type: __expr__
+              uid: __expr__
+            expression: A
+            intervalMs: 1000
+            maxDataPoints: 43200
+            refId: C
+            type: threshold
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          description: 'RAM usage has been above 85% for more than 5 minutes.
+
+
+            http://grafana.home.zaramihnea.dev/d/homelab-overview'
+          summary: High RAM usage
+        isPaused: false
+        notification_settings:
+          receiver: grafana-default-email
+      - uid: bfjlinkhge41sc
+        title: Pod CrashLooping
+        condition: C
+        data:
+        - refId: A
+          relativeTimeRange:
+            from: 600
+            to: 0
+          datasourceUid: prometheus
+          model:
+            editorMode: code
+            expr: increase(kube_pod_container_status_restarts_total[15m])
+            instant: true
+            intervalMs: 1000
+            legendFormat: __auto
+            maxDataPoints: 43200
+            range: false
+            refId: A
+        - refId: C
+          datasourceUid: __expr__
+          model:
+            conditions:
+            - evaluator:
+                params:
+                - 3
+                type: gt
+              operator:
+                type: and
+              query:
+                params: []
+              reducer:
+                params: []
+                type: last
+              type: query
+            datasource:
+              type: __expr__
+              uid: __expr__
+            expression: A
+            intervalMs: 1000
+            maxDataPoints: 43200
+            refId: C
+            type: threshold
+        noDataState: OK
+        execErrState: OK
+        keepFiringFor: 5m
+        annotations:
+          description: 'Pod {{ $labels.pod }} in namespace {{ $labels.namespace }} has restarted more than 3 times in the last 15 minutes.
+
+
+            http://grafana.home.zaramihnea.dev/d/homelab-overview'
+          summary: Pod {{ $labels.pod }} crashing
+        isPaused: false
+        notification_settings:
+          receiver: grafana-default-email
+      - uid: cfjo1180v0g00d
+        title: Pod OOMKilled
+        condition: C
+        data:
+        - refId: A
+          relativeTimeRange:
+            from: 600
+            to: 0
+          datasourceUid: prometheus
+          model:
+            editorMode: code
+            expr: 'increase(kube_pod_container_status_restarts_total[10m]) > 0
+
+              AND ON(namespace, pod, container)
+
+              kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1'
+            instant: true
+            intervalMs: 1000
+            legendFormat: __auto
+            maxDataPoints: 43200
+            range: false
+            refId: A
+        - refId: C
+          datasourceUid: __expr__
+          model:
+            conditions:
+            - evaluator:
+                params:
+                - 0
+                type: gt
+              operator:
+                type: and
+              query:
+                params: []
+              reducer:
+                params: []
+                type: last
+              type: query
+            datasource:
+              type: __expr__
+              uid: __expr__
+            expression: A
+            intervalMs: 1000
+            maxDataPoints: 43200
+            refId: C
+            type: threshold
+        noDataState: OK
+        execErrState: OK
+        keepFiringFor: 5m
+        annotations:
+          description: Container {{ $labels.container }} in pod {{ $labels.pod }} ({{ $labels.namespace }}) was OOMKilled. Increase memory limit.
+          summary: Pod {{ $labels.pod }} OOMKilled
+        isPaused: false
+        notification_settings:
+          receiver: grafana-default-email
+      - uid: afjo15ep5ineoc
+        title: Pod CPU Throttling
+        condition: C
+        data:
+        - refId: A
+          relativeTimeRange:
+            from: 600
+            to: 0
+          datasourceUid: prometheus
+          model:
+            editorMode: code
+            expr: 'rate(container_cpu_cfs_throttled_periods_total{container!=""}[5m]) /
+
+              rate(container_cpu_cfs_periods_total{container!=""}[5m])'
+            instant: true
+            intervalMs: 1000
+            legendFormat: __auto
+            maxDataPoints: 43200
+            range: false
+            refId: A
+        - refId: C
+          datasourceUid: __expr__
+          model:
+            conditions:
+            - evaluator:
+                params:
+                - 0.8
+                type: gt
+              operator:
+                type: and
+              query:
+                params: []
+              reducer:
+                params: []
+                type: last
+              type: query
+            datasource:
+              type: __expr__
+              uid: __expr__
+            expression: A
+            intervalMs: 1000
+            maxDataPoints: 43200
+            refId: C
+            type: threshold
+        noDataState: OK
+        execErrState: OK
+        for: 5m
+        keepFiringFor: 5m
+        annotations:
+          description: Container {{ $labels.container }} in pod {{ $labels.pod }} ({{ $labels.namespace }}) is hitting its CPU limit - over 80%  of CPU scheduling periods are being throttled. Consider increasing CPU limit.
+          summary: Pod {{ $labels.pod }} CPU Throttling
+        isPaused: false
+        notification_settings:
+          receiver: grafana-default-email
+      - uid: homelab-disk-full
+        title: Disk almost full
+        condition: C
+        data:
+        - refId: A
+          relativeTimeRange:
+            from: 600
+            to: 0
+          datasourceUid: prometheus
+          model:
+            editorMode: code
+            expr: max by (mountpoint) (100 * (1 - node_filesystem_avail_bytes{mountpoint=~"/|/mnt/volumes|/data"} / node_filesystem_size_bytes{mountpoint=~"/|/mnt/volumes|/data"}))
+            instant: true
+            intervalMs: 1000
+            legendFormat: __auto
+            maxDataPoints: 43200
+            range: false
+            refId: A
+        - refId: C
+          datasourceUid: __expr__
+          model:
+            conditions:
+            - evaluator:
+                params:
+                - 85
+                type: gt
+              operator:
+                type: and
+              query:
+                params: []
+              reducer:
+                params: []
+                type: last
+              type: query
+            datasource:
+              type: __expr__
+              uid: __expr__
+            expression: A
+            intervalMs: 1000
+            maxDataPoints: 43200
+            refId: C
+            type: threshold
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: Disk {{ $labels.mountpoint }} is over 85% full
+          description: Free space before apps and databases start failing. / holds the OS and images, /mnt/volumes the app data, /data the backups.
+        isPaused: false
+        notification_settings:
+          receiver: grafana-default-email
+        for: 15m
+      - uid: homelab-job-failed
+        title: Job failed
+        condition: C
+        data:
+        - refId: A
+          relativeTimeRange:
+            from: 600
+            to: 0
+          datasourceUid: prometheus
+          model:
+            editorMode: code
+            expr: max by (namespace, job_name) (kube_job_failed{condition="true"})
+            instant: true
+            intervalMs: 1000
+            legendFormat: __auto
+            maxDataPoints: 43200
+            range: false
+            refId: A
+        - refId: C
+          datasourceUid: __expr__
+          model:
+            conditions:
+            - evaluator:
+                params:
+                - 0
+                type: gt
+              operator:
+                type: and
+              query:
+                params: []
+              reducer:
+                params: []
+                type: last
+              type: query
+            datasource:
+              type: __expr__
+              uid: __expr__
+            expression: A
+            intervalMs: 1000
+            maxDataPoints: 43200
+            refId: C
+            type: threshold
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: Job {{ $labels.namespace }}/{{ $labels.job_name }} failed
+          description: 'A Kubernetes Job (backups, Keycloak config, OpenBao snapshot, k3s upgrade) ended in Failed. Check: kubectl -n {{ $labels.namespace }} logs job/{{ $labels.job_name }}'
+        isPaused: false
+        notification_settings:
+          receiver: grafana-default-email
+        for: 0s
+      - uid: homelab-backup-stale
+        title: Backup not run
+        condition: C
+        data:
+        - refId: A
+          relativeTimeRange:
+            from: 600
+            to: 0
+          datasourceUid: prometheus
+          model:
+            editorMode: code
+            expr: (time() - max(kube_cronjob_status_last_successful_time{namespace="backup",cronjob="apps-backup"})) / 3600
+            instant: true
+            intervalMs: 1000
+            legendFormat: __auto
+            maxDataPoints: 43200
+            range: false
+            refId: A
+        - refId: C
+          datasourceUid: __expr__
+          model:
+            conditions:
+            - evaluator:
+                params:
+                - 30
+                type: gt
+              operator:
+                type: and
+              query:
+                params: []
+              reducer:
+                params: []
+                type: last
+              type: query
+            datasource:
+              type: __expr__
+              uid: __expr__
+            expression: A
+            intervalMs: 1000
+            maxDataPoints: 43200
+            refId: C
+            type: threshold
+        noDataState: Alerting
+        execErrState: Error
+        annotations:
+          summary: No successful app backup in over 30 hours
+          description: The daily backup (namespace backup, CronJob apps-backup) has not succeeded for more than a day.
+        isPaused: false
+        notification_settings:
+          receiver: grafana-default-email
+        for: 0s
+      - uid: homelab-cert-expiring
+        title: Certificate expiring
+        condition: C
+        data:
+        - refId: A
+          relativeTimeRange:
+            from: 600
+            to: 0
+          datasourceUid: prometheus
+          model:
+            editorMode: code
+            expr: min by (namespace, name) ((certmanager_certificate_expiration_timestamp_seconds - time()) / 86400)
+            instant: true
+            intervalMs: 1000
+            legendFormat: __auto
+            maxDataPoints: 43200
+            range: false
+            refId: A
+        - refId: C
+          datasourceUid: __expr__
+          model:
+            conditions:
+            - evaluator:
+                params:
+                - 14
+                type: lt
+              operator:
+                type: and
+              query:
+                params: []
+              reducer:
+                params: []
+                type: last
+              type: query
+            datasource:
+              type: __expr__
+              uid: __expr__
+            expression: A
+            intervalMs: 1000
+            maxDataPoints: 43200
+            refId: C
+            type: threshold
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: Certificate {{ $labels.namespace }}/{{ $labels.name }} expires in under 14 days
+          description: 'cert-manager renews 30 days before expiry, so this means renewal is failing. Check: kubectl -n {{ $labels.namespace }} describe certificate {{ $labels.name }}'
+        isPaused: false
+        notification_settings:
+          receiver: grafana-default-email
+        for: 1h

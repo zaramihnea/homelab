@@ -1,2 +1,10 @@
 crds:
   enabled: true
+
+# certificate expiry metrics for the "Certificate expiring" Grafana alert
+prometheus:
+  enabled: true
+  servicemonitor:
+    enabled: true
+    labels:
+      release: kube-prometheus-stack
