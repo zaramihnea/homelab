@@ -46,6 +46,21 @@ The full untruncated diff is attached to each run as the `rendered-diff` artifac
 
 `.github/workflows/image-scan.yaml` runs every Monday and Trivy-scans every image deployed from `main`, because new CVEs appear in images that haven't changed. It rewrites one open issue labelled `image-scan` with the results.
 
+### Single sign-on
+
+**Keycloak** (`auth.home.zaramihnea.dev`, realm `homelab`, Postgres in the same namespace) is the login for every app. Logging in always takes a password **and** a TOTP code: the realm's browser flow makes the OTP step required, so a user without an authenticator has to enrol one right after their password. Members of the `admins` group get admin rights in every app.
+
+The realm, groups and OIDC clients are code: `manifests/keycloak/realm-homelab.yaml`, applied by the `keycloak-config` PostSync job (keycloak-config-cli) after every sync. Client secrets live in OpenBao at `secret/keycloak/oidc-clients` (one key per client), and each app reads its own key from there. Users exist only in Keycloak's database.
+
+| App | How it logs in |
+|---|---|
+| Argo CD, Grafana, Homarr | Native OIDC ("Log in with Keycloak" button). Their local admin accounts stay as break-glass |
+| OpenBao | OIDC auth method (`admins` → `admin` policy), configured in OpenBao itself, not in git |
+| AdGuard, Scrypted, n8n, FreeLLMAPI | Traefik `ForwardAuth` middleware (`manifests/<app>/sso-middleware.yaml`) → **oauth2-proxy** (`oauth.home.zaramihnea.dev`), `admins` only. The app's own login still applies after it. n8n webhooks/forms/MCP and FreeLLMAPI `/v1` bypass it |
+| Jellyfin | Not yet (TV/mobile clients can't do a browser login) |
+
+The Keycloak console admin (master realm) is in 1Password "Keycloak admin (homelab)".
+
 ### Secrets
 
 **OpenBao** (KV v2 at `secret/`, raft storage on a PVC) holds app secrets at `secret/<namespace>/<secret-name>`. **External Secrets Operator** syncs them into ordinary Kubernetes `Secret`s via the `openbao` ClusterSecretStore (Kubernetes auth, read-only policy).
@@ -65,6 +80,7 @@ OpenBao auto-unseals with a static key, so pod and node restarts need no manual 
 | DNS | AdGuard Home |
 | Autoscaling | KEDA + KEDA HTTP Add-on |
 | GitOps | Argo CD + Renovate |
+| SSO | Keycloak + oauth2-proxy (forward auth) |
 | Secrets | OpenBao + External Secrets Operator (1Password for the unseal key) |
 
 ## Apps
@@ -77,6 +93,7 @@ OpenBao auto-unseals with a static key, so pod and node restarts need no manual 
 | [Scrypted](https://www.scrypted.app/) | Home automation / camera hub |
 | [AdGuard Home](https://adguard.com/adguard-home.html) | Network-wide DNS ad blocking |
 | [Argo CD](https://argo-cd.readthedocs.io/) | GitOps controller, UI at argocd.home.zaramihnea.dev (login in 1Password "Argo CD (homelab)") |
+| [Keycloak](https://www.keycloak.org/) | SSO for every app, at auth.home.zaramihnea.dev |
 | [OpenBao](https://openbao.org/) | Secrets engine, UI at openbao.home.zaramihnea.dev (root token in 1Password "OpenBao root token") |
 | [FreeLLMAPI](https://github.com/tashfeenahmed/freellmapi) | OpenAI-compatible router over free LLM provider tiers; backend for Hermes Agent. |
 

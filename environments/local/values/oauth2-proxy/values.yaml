@@ -1,0 +1,32 @@
+# Forward-auth for apps without their own OIDC support. Traefik's ForwardAuth
+# middleware (manifests/<app>/sso-middleware.yaml) asks this proxy about every
+# request: 202 = signed in, otherwise it redirects to Keycloak. The session cookie
+# is set on .home.zaramihnea.dev, so one login covers every gated app.
+config:
+  # keys: client-id, client-secret, cookie-secret (manifests/oauth2-proxy)
+  existingSecret: oauth2-proxy
+  configFile: |-
+    provider = "keycloak-oidc"
+    provider_display_name = "Keycloak"
+    oidc_issuer_url = "https://auth.home.zaramihnea.dev/realms/homelab"
+    redirect_url = "https://oauth.home.zaramihnea.dev/oauth2/callback"
+    code_challenge_method = "S256"
+    scope = "openid email profile groups"
+    allowed_groups = ["admins"]
+    email_domains = ["*"]
+    upstreams = ["static://202"]
+    reverse_proxy = true
+    skip_provider_button = true
+    set_xauthrequest = true
+    cookie_domains = [".home.zaramihnea.dev"]
+    whitelist_domains = [".home.zaramihnea.dev"]
+    cookie_secure = true
+    cookie_expire = "24h"
+    cookie_refresh = "1h"
+
+resources:
+  requests:
+    cpu: 5m
+    memory: 32Mi
+  limits:
+    memory: 128Mi

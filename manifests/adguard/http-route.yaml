@@ -11,6 +11,12 @@ spec:
   hostnames:
     - adguard.home.zaramihnea.dev
   rules:
-    - backendRefs:
+    - filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: sso
+      backendRefs:
         - name: adguard
           port: 8080
