@@ -85,7 +85,7 @@ controllers:
       app:
         image:
           repository: postgres
-          tag: 18.7-alpine
+          tag: 19.0-alpine
           pullPolicy: IfNotPresent
         env:
           POSTGRES_DB: keycloak
