@@ -7,6 +7,7 @@ configs:
     server.insecure: true
   cm:
     exec.enabled: false
+    resource.respectRBAC: normal
     admin.enabled: false
     oidc.config: |
       name: Keycloak
@@ -36,3 +37,102 @@ dex:
 
 notifications:
   enabled: false
+
+# The controller watches application state but writes only the resource types in Git.
+controller:
+  clusterRoleRules:
+    enabled: true
+    rules:
+      - apiGroups: [argoproj.io]
+        resources: [applications, applicationsets, appprojects]
+        verbs: [get, list, watch]
+      - apiGroups: [""]
+        resources: [pods/log]
+        verbs: [get]
+      - apiGroups: [""]
+        resources: [nodes, pods, persistentvolumes, replicationcontrollers]
+        verbs: [get, list, watch]
+      - apiGroups: [apps]
+        resources: [replicasets, controllerrevisions]
+        verbs: [get, list, watch]
+      - apiGroups: [autoscaling]
+        resources: [horizontalpodautoscalers]
+        verbs: [get, list, watch]
+      - apiGroups: [""]
+        resources: [events]
+        verbs: [create, patch, list]
+      - apiGroups: [""]
+        resources: [namespaces, persistentvolumeclaims]
+        verbs: [get, list, watch, create, patch, update]
+      - apiGroups: [""]
+        resources: [services, serviceaccounts, configmaps, secrets]
+        verbs: &reconcile [get, list, watch, create, patch, update, delete]
+      - apiGroups: [apps]
+        resources: [deployments, statefulsets, daemonsets]
+        verbs: *reconcile
+      - apiGroups: [batch]
+        resources: [jobs, cronjobs]
+        verbs: *reconcile
+      - apiGroups: [policy]
+        resources: [poddisruptionbudgets]
+        verbs: *reconcile
+      - apiGroups: [networking.k8s.io]
+        resources: [networkpolicies, ingressclasses]
+        verbs: *reconcile
+      - apiGroups: [storage.k8s.io]
+        resources: [storageclasses]
+        verbs: *reconcile
+      - apiGroups: [gateway.networking.k8s.io]
+        resources: [gateways, gatewayclasses, httproutes, referencegrants]
+        verbs: *reconcile
+      - apiGroups: [traefik.io]
+        resources: [middlewares]
+        verbs: *reconcile
+      - apiGroups: [external-secrets.io]
+        resources: [externalsecrets, clustersecretstores]
+        verbs: *reconcile
+      - apiGroups: [cert-manager.io]
+        resources: [certificates, clusterissuers]
+        verbs: *reconcile
+      - apiGroups: [monitoring.coreos.com]
+        resources: [prometheuses, prometheusrules, servicemonitors]
+        verbs: *reconcile
+      - apiGroups: [http.keda.sh]
+        resources: [interceptorroutes]
+        verbs: *reconcile
+      - apiGroups: [keda.sh]
+        resources: [scaledobjects]
+        verbs: *reconcile
+      - apiGroups: [upgrade.cattle.io]
+        resources: [plans]
+        verbs: *reconcile
+      - apiGroups: [rbac.authorization.k8s.io]
+        resources: [roles, rolebindings, clusterroles, clusterrolebindings]
+        verbs: *reconcile
+      - apiGroups: [apiextensions.k8s.io]
+        resources: [customresourcedefinitions]
+        verbs: [get, list, watch, create, patch, update]
+      - apiGroups: [apiregistration.k8s.io]
+        resources: [apiservices]
+        verbs: *reconcile
+      - apiGroups: [admissionregistration.k8s.io]
+        resources: [mutatingwebhookconfigurations, validatingwebhookconfigurations, validatingadmissionpolicies, validatingadmissionpolicybindings]
+        verbs: *reconcile
+
+# Keep sync through Applications. The UI cannot directly patch or delete live objects.
+server:
+  clusterRoleRules:
+    enabled: true
+    rules:
+      - apiGroups: [""]
+        resources: [events]
+        verbs: [list, create]
+      - apiGroups: [""]
+        resources: [pods, pods/log, services, configmaps, persistentvolumeclaims, namespaces]
+        verbs: [get]
+      - apiGroups: [apps]
+        resources: [deployments, replicasets, daemonsets, statefulsets]
+        verbs: [get]
+      - apiGroups: [batch]
+        resources: [jobs, cronjobs]
+        verbs: [get]

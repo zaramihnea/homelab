@@ -12,15 +12,24 @@ controllers:
             memory: 1Gi
           limits:
             memory: 3Gi
-        # needed to open /dev/dri for GPU video decoding; a hostPath mount alone gets "Operation not permitted"
+            gpu.intel.com/i915: 1
         securityContext:
-          privileged: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+            add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE, FOWNER, KILL]
+          appArmorProfile:
+            type: Localhost
+            localhostProfile: homelab-scrypted
+          seccompProfile:
+            type: RuntimeDefault
 
 defaultPodOptions:
+  automountServiceAccountToken: false
   hostNetwork: true
   dnsPolicy: ClusterFirstWithHostNet
-  annotations:
-    container.apparmor.security.beta.kubernetes.io/app: unconfined
+  securityContext:
+    supplementalGroups: [993]
 
 service:
   app:
@@ -48,9 +57,3 @@ persistence:
     hostPath: /var/run/avahi-daemon/socket
     globalMounts:
       - path: /var/run/avahi-daemon/socket
-  dri:
-    enabled: true
-    type: hostPath
-    hostPath: /dev/dri
-    globalMounts:
-      - path: /dev/dri
