@@ -73,6 +73,8 @@ The node itself is managed from git too:
 
 Both realms disable password grants on `admin-cli` and retain login and admin events for 14 days. The PostSync job uses client credentials. Keep a verified permanent MFA administrator before retiring the temporary account. For an empty database only, use Keycloak's bootstrap procedure to provision an administrator and the configuration client before syncing the realm job. The running deployment does not inject bootstrap credentials.
 
+On the dedicated Postgres instance, run `kubectl -n keycloak exec -i deployment/keycloak-postgres -- psql -X -U keycloak -d keycloak < scripts/keycloak-db-role.sql` once before starting Keycloak. For recovery, restore the dump with `pg_restore --no-owner --role=keycloak_app` into an empty database after creating the role. After confirming application and backup access, run `ALTER ROLE keycloak PASSWORD NULL` locally as the database administrator. Local socket administration remains available inside the database pod. Keep the application secret in sync with the database role on rotation.
+
 Traefik preserves client addresses with Local traffic policy. The admin console and master realm are restricted to the home LAN and Tailscale address ranges. Keep upstream proxies from masking unrelated traffic as a trusted LAN client.
 
 The ingress policies select Traefik, the realm job, the backup namespace and External Secrets. Update proxy CIDRs when adding nodes or changing pod networking.

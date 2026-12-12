@@ -80,7 +80,7 @@ spec:
                 - |
                   umask 077
                   mkdir -p /backup/.staging
-                  pg_dump -h keycloak-postgres.keycloak.svc -U keycloak -d keycloak -Fc -f /backup/.staging/keycloak.dump
+                  pg_dump -h keycloak-postgres.keycloak.svc -U keycloak_app -d keycloak -Fc -f /backup/.staging/keycloak.dump
               env:
                 - name: PGPASSWORD
                   valueFrom:
