@@ -44,4 +44,5 @@ scheduling.k8s.io/v1
 snapshot.storage.k8s.io/v1
 storage.k8s.io/v1
 traefik.io/v1alpha1
+upgrade.cattle.io/v1
 v1

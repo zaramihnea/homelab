@@ -1,0 +1,47 @@
+# Host sysctls, set at every boot. inotify limits are per user across the whole host,
+# and every root process (k3s, containerd, root containers) shares the default of 128
+# instances: Jellyfin crashed at startup with "user limit (128) on the number of
+# inotify instances has been reached".
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: node-tuning
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: sysctl
+  namespace: node-tuning
+spec:
+  selector:
+    matchLabels:
+      app: sysctl
+  template:
+    metadata:
+      labels:
+        app: sysctl
+    spec:
+      priorityClassName: system-node-critical
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: sysctl
+          image: busybox:1.37
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              echo 1024 > /proc/sys/fs/inotify/max_user_instances
+              echo 524288 > /proc/sys/fs/inotify/max_user_watches
+              echo "max_user_instances=$(cat /proc/sys/fs/inotify/max_user_instances) max_user_watches=$(cat /proc/sys/fs/inotify/max_user_watches)"
+              trap 'exit 0' TERM
+              while true; do sleep 3600 & wait; done
+          # writing host sysctls needs a privileged container (rw /proc/sys)
+          securityContext:
+            privileged: true
+          resources:
+            requests:
+              cpu: 1m
+              memory: 4Mi
+            limits:
+              memory: 16Mi

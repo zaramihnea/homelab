@@ -1,0 +1,20 @@
+# k3s version of the node, upgraded by system-upgrade-controller: merge a Renovate PR
+# that bumps `version` and the controller replaces the k3s binary and restarts it
+# (pods keep running). A version equal to the installed one is a no-op.
+# One minor version at a time (1.36 -> 1.37 -> ...), never downgrade.
+apiVersion: upgrade.cattle.io/v1
+kind: Plan
+metadata:
+  name: k3s-server
+  namespace: system-upgrade
+spec:
+  concurrency: 1
+  # renovate: datasource=github-releases depName=k3s-io/k3s
+  version: v1.36.3+k3s1
+  nodeSelector:
+    matchExpressions:
+      - {key: node-role.kubernetes.io/control-plane, operator: Exists}
+  serviceAccountName: system-upgrade
+  cordon: true
+  upgrade:
+    image: rancher/k3s-upgrade
