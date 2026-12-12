@@ -18,6 +18,10 @@ data:
     rememberMe: false
     loginWithEmailAllowed: true
     duplicateEmailsAllowed: false
+    eventsEnabled: true
+    eventsExpiration: 1209600
+    adminEventsEnabled: true
+    adminEventsDetailsEnabled: false
     bruteForceProtected: true
     failureFactor: 5
     waitIncrementSeconds: 60
@@ -92,6 +96,11 @@ data:
               introspection.token.claim: "true"
 
     clients:
+      - clientId: admin-cli
+        protocol: openid-connect
+        publicClient: true
+        standardFlowEnabled: false
+        directAccessGrantsEnabled: false
       - clientId: argocd
         name: Argo CD
         protocol: openid-connect
@@ -193,6 +202,16 @@ data:
     # Admin console realm: same lockout and password + one-time code as homelab.
     # The keycloak-config job uses a client-credentials client, which skips this flow.
     realm: master
+    clients:
+      - clientId: admin-cli
+        protocol: openid-connect
+        publicClient: true
+        standardFlowEnabled: false
+        directAccessGrantsEnabled: false
+    eventsEnabled: true
+    eventsExpiration: 1209600
+    adminEventsEnabled: true
+    adminEventsDetailsEnabled: false
     bruteForceProtected: true
     failureFactor: 5
     waitIncrementSeconds: 60

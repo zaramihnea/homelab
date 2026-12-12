@@ -1,0 +1,11 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: admin-networks
+  namespace: keycloak
+spec:
+  ipAllowList:
+    sourceRange:
+      - 192.168.0.0/24
+      - 100.64.0.0/10
+      - fd7a:115c:a1e0::/48

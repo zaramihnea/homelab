@@ -69,7 +69,19 @@ The node itself is managed from git too:
 - **Host sysctls**: `manifests/node-tuning/daemonset.yaml` sets them on every boot (inotify limits, which Jellyfin needs).
 - **AppArmor on Ubuntu 26.04**: kernels from 7.0.0-41 on put containers under a stacked AppArmor label (`cri-containerd.apparmor.d//&unconfined`). The default containerd profile until v2.3.8 doesn't allow that label, so processes inside a container can't signal each other: gosu and Postgres hang, and Go programs log `SIGURG` denials. The fix ships in k3s v1.36.8 (containerd 2.3.8). Until then, Keycloak's Postgres runs with `appArmorProfile: Unconfined`. Remove that after the upgrade.
 
+### Keycloak maintenance
+
+Both realms disable password grants on `admin-cli` and retain login and admin events for 14 days. The PostSync job uses client credentials. Keep a verified permanent MFA administrator before retiring the temporary account. For an empty database only, use Keycloak's bootstrap procedure to provision an administrator and the configuration client before syncing the realm job. The running deployment does not inject bootstrap credentials.
+
+On the dedicated Postgres instance, run `kubectl -n keycloak exec -i deployment/keycloak-postgres -- psql -X -U keycloak -d keycloak < scripts/keycloak-db-role.sql` once before starting Keycloak. For recovery, restore the dump with `pg_restore --no-owner --role=keycloak_app` into an empty database after creating the role. After confirming application and backup access, run `ALTER ROLE keycloak PASSWORD NULL` locally as the database administrator. Local socket administration remains available inside the database pod. Keep the application secret in sync with the database role on rotation.
+
+Traefik preserves client addresses with Local traffic policy. The admin console and master realm are restricted to the home LAN and Tailscale address ranges. Keep upstream proxies from masking unrelated traffic as a trusted LAN client.
+
+The ingress policies select Traefik, the realm job, the backup namespace and External Secrets. Update proxy CIDRs when adding nodes or changing pod networking.
+
 ### Backups and alerts
+
+Provision `/data/backups` with mode 0700 on the mounted backup disk before the first run. A missing directory stops the job so it cannot silently create a backup directory on the OS disk.
 
 - **App data**: the `apps-backup` CronJob (`manifests/backup/`) runs daily at 03:41. It writes one `.tar.gz` per volume plus a `pg_dump` of Keycloak to `/data/backups/<date>/` on the second disk and keeps 14 days. SQLite databases are copied with SQLite's backup API. Prometheus metrics are skipped. To restore: scale the app to 0, untar into the volume's folder (`kubectl get pv` → `spec.local.path`), and scale back up. For Keycloak, use `pg_restore`.
 - **OpenBao**: weekly raft snapshot to 1Password (see above).
