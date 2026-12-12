@@ -12,6 +12,7 @@ spec:
   backoffLimit: 4
   template:
     spec:
+      automountServiceAccountToken: false
       restartPolicy: Never
       containers:
         - name: keycloak-config-cli

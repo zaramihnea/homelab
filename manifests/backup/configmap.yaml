@@ -85,6 +85,7 @@ data:
 
 
     def main():
+        os.umask(0o077)
         day = ROOT / datetime.date.today().isoformat()
         day.mkdir(parents=True, exist_ok=True)
         for name, src in volumes():

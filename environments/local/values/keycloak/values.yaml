@@ -6,13 +6,21 @@ controllers:
           repository: quay.io/keycloak/keycloak
           tag: 26.8.2
           pullPolicy: IfNotPresent
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
+          seccompProfile:
+            type: RuntimeDefault
         args: ["start"]
         env:
           TZ: Europe/Bucharest
           KC_DB: postgres
           KC_DB_URL_HOST: keycloak-postgres
           KC_DB_URL_DATABASE: keycloak
-          KC_DB_USERNAME: keycloak
+          KC_DB_USERNAME: keycloak_app
           KC_DB_PASSWORD:
             valueFrom:
               secretKeyRef:
@@ -22,30 +30,10 @@ controllers:
           KC_HOSTNAME: https://auth.home.zaramihnea.dev
           KC_HTTP_ENABLED: "true"
           KC_PROXY_HEADERS: xforwarded
+          # NetworkPolicy limits the HTTP listener to Traefik and the realm job.
+          KC_PROXY_TRUSTED_ADDRESSES: "10.42.0.0/24"
           KC_HEALTH_ENABLED: "true"
           KC_METRICS_ENABLED: "true"
-          # Only used on the very first start, to create the master-realm admin user
-          # (console login) and admin client (used by the keycloak-config job).
-          KC_BOOTSTRAP_ADMIN_USERNAME:
-            valueFrom:
-              secretKeyRef:
-                name: keycloak-admin
-                key: username
-          KC_BOOTSTRAP_ADMIN_PASSWORD:
-            valueFrom:
-              secretKeyRef:
-                name: keycloak-admin
-                key: password
-          KC_BOOTSTRAP_ADMIN_CLIENT_ID:
-            valueFrom:
-              secretKeyRef:
-                name: keycloak-admin
-                key: client-id
-          KC_BOOTSTRAP_ADMIN_CLIENT_SECRET:
-            valueFrom:
-              secretKeyRef:
-                name: keycloak-admin
-                key: client-secret
         resources:
           requests:
             cpu: 50m

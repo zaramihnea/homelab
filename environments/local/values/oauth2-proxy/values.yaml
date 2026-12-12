@@ -16,8 +16,8 @@ config:
     email_domains = ["*"]
     upstreams = ["static://202"]
     reverse_proxy = true
-    # only Traefik (pod network) may set X-Forwarded-*
-    trusted_proxy_ips = ["10.42.0.0/16"]
+    # NetworkPolicy restricts port 4180 to Traefik on this node
+    trusted_proxy_ips = ["10.42.0.0/24"]
     skip_provider_button = true
     set_xauthrequest = true
     cookie_domains = [".home.zaramihnea.dev"]
