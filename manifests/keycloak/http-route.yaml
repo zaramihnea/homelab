@@ -11,6 +11,20 @@ spec:
   hostnames:
     - auth.home.zaramihnea.dev
   rules:
+    # The bare host goes to your own account page (password, 2FA, sessions) in the
+    # homelab realm. Keycloak's default is the master-realm admin console, which only
+    # the Keycloak admin can log in to; that stays reachable at /admin/.
+    - matches:
+        - path:
+            type: Exact
+            value: /
+      filters:
+        - type: RequestRedirect
+          requestRedirect:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /realms/homelab/account
+            statusCode: 302
     - backendRefs:
         - name: keycloak
           port: 8080
