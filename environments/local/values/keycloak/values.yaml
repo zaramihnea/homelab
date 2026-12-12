@@ -93,6 +93,11 @@ controllers:
           runAsUser: 70
           runAsGroup: 70
           runAsNonRoot: true
+          # The node's cri-containerd AppArmor profile denies signals between processes
+          # in the same container (peer "cri-containerd.apparmor.d//&unconfined"), and
+          # postgres wakes its own workers with SIGURG: without this it hangs at startup.
+          appArmorProfile:
+            type: Unconfined
         env:
           POSTGRES_DB: keycloak
           POSTGRES_USER: keycloak
