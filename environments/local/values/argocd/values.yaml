@@ -7,7 +7,7 @@ configs:
     server.insecure: true
   cm:
     exec.enabled: false
-    # Keycloak login. The local admin account stays as break-glass.
+    admin.enabled: false
     oidc.config: |
       name: Keycloak
       issuer: https://auth.home.zaramihnea.dev/realms/homelab

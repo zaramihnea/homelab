@@ -54,12 +54,12 @@ The realm, groups and OIDC clients are code: `manifests/keycloak/realm-homelab.y
 
 | App | How it logs in |
 |---|---|
-| Argo CD, Grafana, Homarr | Native OIDC ("Log in with Keycloak" button). Their local admin accounts stay as break-glass |
+| Argo CD, Grafana, Homarr | Native OIDC ("Log in with Keycloak" button). Argo CD local admin is disabled. Grafana and Homarr retain local recovery access |
 | OpenBao | OIDC auth method (`admins` → `admin` policy), configured in OpenBao itself, not in git |
 | AdGuard, Scrypted, n8n, FreeLLMAPI | Traefik `ForwardAuth` middleware (`manifests/<app>/sso-middleware.yaml`) → **oauth2-proxy** (`oauth.home.zaramihnea.dev`), `admins` only. The app's own login still applies after it. n8n webhooks/forms/MCP and FreeLLMAPI `/v1` bypass it |
 | Jellyfin | Not yet (TV/mobile clients can't do a browser login) |
 
-The Keycloak console admin (master realm, `auth.home.zaramihnea.dev/admin/`) is in 1Password "Keycloak admin (homelab)". It uses the same lockout and password + code login as `homelab`, so the first login enrols a code. `auth.home.zaramihnea.dev/` redirects to your own account page.
+The permanent Keycloak console admin (master realm, `auth.home.zaramihnea.dev/admin/`) uses the same lockout and password + code login as `homelab`, so the first login enrols a code. `auth.home.zaramihnea.dev/` redirects to your own account page.
 
 ### Node
 
@@ -71,7 +71,7 @@ The node itself is managed from git too:
 
 ### Keycloak maintenance
 
-Both realms disable password grants on `admin-cli` and retain login and admin events for 14 days. The PostSync job uses client credentials. Keep a verified permanent MFA administrator before retiring the temporary account. For an empty database only, use Keycloak's bootstrap procedure to provision an administrator and the configuration client before syncing the realm job. The running deployment does not inject bootstrap credentials.
+Both realms disable password grants on `admin-cli` and retain login and admin events for 14 days. The PostSync job reconciles only `homelab`. Grant the `keycloak-config` service account client roles on `homelab-realm` only. Keep `master.yaml` as a manual reference. Master realm changes require a human administrator. Keep a verified permanent MFA administrator before retiring the temporary account. For an empty database only, use Keycloak's bootstrap procedure to provision an administrator and the configuration client before syncing the realm job. The running deployment does not inject bootstrap credentials.
 
 On the dedicated Postgres instance, run `kubectl -n keycloak exec -i deployment/keycloak-postgres -- psql -X -U keycloak -d keycloak < scripts/keycloak-db-role.sql` once before starting Keycloak. For recovery, restore the dump with `pg_restore --no-owner --role=keycloak_app` into an empty database after creating the role. After confirming application and backup access, run `ALTER ROLE keycloak PASSWORD NULL` locally as the database administrator. Local socket administration remains available inside the database pod. Keep the application secret in sync with the database role on rotation.
 
@@ -120,7 +120,7 @@ OpenBao auto-unseals with a static key, so pod and node restarts need no manual 
 | [Homarr](https://homarr.dev/) | Dashboard (scales to 0 when idle, wakes on HTTP request via KEDA) |
 | [Scrypted](https://www.scrypted.app/) | Home automation / camera hub |
 | [AdGuard Home](https://adguard.com/adguard-home.html) | Network-wide DNS ad blocking |
-| [Argo CD](https://argo-cd.readthedocs.io/) | GitOps controller, UI at argocd.home.zaramihnea.dev (login in 1Password "Argo CD (homelab)") |
+| [Argo CD](https://argo-cd.readthedocs.io/) | GitOps controller, UI at argocd.home.zaramihnea.dev |
 | [Keycloak](https://www.keycloak.org/) | SSO for every app, at auth.home.zaramihnea.dev |
 | [OpenBao](https://openbao.org/) | Secrets engine, UI at openbao.home.zaramihnea.dev (root token in 1Password "OpenBao root token") |
 | [FreeLLMAPI](https://github.com/tashfeenahmed/freellmapi) | OpenAI-compatible router over free LLM provider tiers; backend for Hermes Agent. |
