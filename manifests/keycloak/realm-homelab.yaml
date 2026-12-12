@@ -1,7 +1,5 @@
-# Realms "homelab" (app logins) and "master" (Keycloak admin console), applied by
-# the keycloak-config job (keycloak-config-cli) after every sync. Client secrets
-# come from OpenBao secret/keycloak/oidc-clients. Users are not managed here: they
-# live only in Keycloak's database.
+# The PostSync job reconciles homelab only. master.yaml is a manual recovery
+# reference for a human administrator. Users live in the database.
 apiVersion: v1
 kind: ConfigMap
 metadata:
