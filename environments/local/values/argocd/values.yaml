@@ -7,6 +7,14 @@ configs:
     server.insecure: true
   cm:
     exec.enabled: false
+    # Keycloak login. The local admin account stays as break-glass.
+    oidc.config: |
+      name: Keycloak
+      issuer: https://auth.home.zaramihnea.dev/realms/homelab
+      clientID: argocd
+      clientSecret: $argocd-oidc:clientSecret
+      cliClientID: argocd-cli
+      requestedScopes: ["openid", "profile", "email", "groups"]
     # Controllers rewrite these at runtime; ignore so apps don't flap OutOfSync
     resource.customizations.ignoreDifferences.admissionregistration.k8s.io_MutatingWebhookConfiguration: |
       jqPathExpressions:
@@ -17,6 +25,11 @@ configs:
     resource.customizations.ignoreDifferences.apiregistration.k8s.io_APIService: |
       jqPathExpressions:
         - '.spec.caBundle'
+
+  rbac:
+    scopes: "[groups]"
+    policy.csv: |
+      g, admins, role:admin
 
 dex:
   enabled: false

@@ -11,6 +11,19 @@ spec:
   hostnames:
     - freellmapi.home.zaramihnea.dev
   rules:
-    - backendRefs:
+    # OpenAI-compatible API used by Hermes: API-key auth, no Keycloak login
+    - matches:
+        - path: {type: PathPrefix, value: /v1}
+      backendRefs:
+        - name: freellmapi
+          port: 3001
+    # Dashboard and its API need a Keycloak login
+    - filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: traefik.io
+            kind: Middleware
+            name: sso
+      backendRefs:
         - name: freellmapi
           port: 3001

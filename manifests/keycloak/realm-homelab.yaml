@@ -1,0 +1,190 @@
+# Realm "homelab", applied by the keycloak-config job (keycloak-config-cli) after
+# every sync. Client secrets come from OpenBao secret/keycloak/oidc-clients.
+# Users are not managed here: they live only in Keycloak's database.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: keycloak-realm-homelab
+  namespace: keycloak
+data:
+  homelab.yaml: |
+    realm: homelab
+    enabled: true
+    displayName: Homelab
+    sslRequired: external
+    registrationAllowed: false
+    resetPasswordAllowed: false
+    rememberMe: false
+    loginWithEmailAllowed: true
+    duplicateEmailsAllowed: false
+    bruteForceProtected: true
+    failureFactor: 5
+    waitIncrementSeconds: 60
+    maxFailureWaitSeconds: 900
+    ssoSessionIdleTimeout: 86400
+    ssoSessionMaxLifespan: 604800
+    passwordPolicy: "length(12) and notUsername"
+
+    # Every login is password + one-time code. A user without an authenticator yet
+    # is made to enrol one right after their password (the OTP step is REQUIRED).
+    otpPolicyType: totp
+    otpPolicyAlgorithm: HmacSHA1
+    otpPolicyDigits: 6
+    otpPolicyPeriod: 30
+    browserFlow: browser-2fa
+    authenticationFlows:
+      - alias: browser-2fa
+        description: Cookie, or password followed by a one-time code
+        providerId: basic-flow
+        topLevel: true
+        builtIn: false
+        authenticationExecutions:
+          - authenticator: auth-cookie
+            requirement: ALTERNATIVE
+            priority: 10
+            authenticatorFlow: false
+            userSetupAllowed: false
+          - flowAlias: browser-2fa-forms
+            requirement: ALTERNATIVE
+            priority: 20
+            authenticatorFlow: true
+            userSetupAllowed: false
+      - alias: browser-2fa-forms
+        description: Password, then OTP
+        providerId: basic-flow
+        topLevel: false
+        builtIn: false
+        authenticationExecutions:
+          - authenticator: auth-username-password-form
+            requirement: REQUIRED
+            priority: 10
+            authenticatorFlow: false
+            userSetupAllowed: false
+          - authenticator: auth-otp-form
+            requirement: REQUIRED
+            priority: 20
+            authenticatorFlow: false
+            userSetupAllowed: false
+
+    groups:
+      # Full access everywhere (Argo CD admin, Grafana admin, OpenBao admin,
+      # forward-auth apps). oauth2-proxy only lets this group through.
+      - name: admins
+
+    clientScopes:
+      - name: groups
+        description: Group names in the "groups" claim
+        protocol: openid-connect
+        attributes:
+          include.in.token.scope: "true"
+          display.on.consent.screen: "false"
+        protocolMappers:
+          - name: groups
+            protocol: openid-connect
+            protocolMapper: oidc-group-membership-mapper
+            config:
+              claim.name: groups
+              full.path: "false"
+              id.token.claim: "true"
+              access.token.claim: "true"
+              userinfo.token.claim: "true"
+              introspection.token.claim: "true"
+
+    clients:
+      - clientId: argocd
+        name: Argo CD
+        protocol: openid-connect
+        publicClient: false
+        secret: $(env:ARGOCD_CLIENT_SECRET)
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: false
+        rootUrl: https://argocd.home.zaramihnea.dev
+        redirectUris:
+          - https://argocd.home.zaramihnea.dev/auth/callback
+        webOrigins: ["+"]
+        attributes:
+          post.logout.redirect.uris: https://argocd.home.zaramihnea.dev/*
+        defaultClientScopes: [basic, acr, web-origins, roles, profile, email, groups]
+      # `argocd login --sso` (public client, PKCE, local callback)
+      - clientId: argocd-cli
+        name: Argo CD CLI
+        protocol: openid-connect
+        publicClient: true
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: false
+        redirectUris:
+          - http://localhost:8085/auth/callback
+        attributes:
+          pkce.code.challenge.method: S256
+        defaultClientScopes: [basic, acr, web-origins, roles, profile, email, groups]
+
+      - clientId: grafana
+        name: Grafana
+        protocol: openid-connect
+        publicClient: false
+        secret: $(env:GRAFANA_CLIENT_SECRET)
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: false
+        rootUrl: https://grafana.home.zaramihnea.dev
+        redirectUris:
+          - https://grafana.home.zaramihnea.dev/login/generic_oauth
+        webOrigins: ["+"]
+        attributes:
+          pkce.code.challenge.method: S256
+          post.logout.redirect.uris: https://grafana.home.zaramihnea.dev/*
+        defaultClientScopes: [basic, acr, web-origins, roles, profile, email, groups]
+
+      - clientId: homarr
+        name: Homarr
+        protocol: openid-connect
+        publicClient: false
+        secret: $(env:HOMARR_CLIENT_SECRET)
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: false
+        rootUrl: https://home.zaramihnea.dev
+        redirectUris:
+          - https://home.zaramihnea.dev/api/auth/callback/oidc
+        webOrigins: ["+"]
+        attributes:
+          post.logout.redirect.uris: https://home.zaramihnea.dev/*
+        defaultClientScopes: [basic, acr, web-origins, roles, profile, email, groups]
+
+      - clientId: openbao
+        name: OpenBao
+        protocol: openid-connect
+        publicClient: false
+        secret: $(env:OPENBAO_CLIENT_SECRET)
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: false
+        rootUrl: https://openbao.home.zaramihnea.dev
+        redirectUris:
+          - https://openbao.home.zaramihnea.dev/ui/vault/auth/oidc/oidc/callback
+          # `bao login -method=oidc`
+          - http://localhost:8250/oidc/callback
+        webOrigins: ["+"]
+        defaultClientScopes: [basic, acr, web-origins, roles, profile, email, groups]
+
+      - clientId: oauth2-proxy
+        name: Forward auth (AdGuard, Scrypted, n8n, FreeLLMAPI)
+        protocol: openid-connect
+        publicClient: false
+        secret: $(env:OAUTH2_PROXY_CLIENT_SECRET)
+        standardFlowEnabled: true
+        directAccessGrantsEnabled: false
+        rootUrl: https://oauth.home.zaramihnea.dev
+        redirectUris:
+          - https://oauth.home.zaramihnea.dev/oauth2/callback
+        webOrigins: ["+"]
+        attributes:
+          pkce.code.challenge.method: S256
+          post.logout.redirect.uris: https://*.home.zaramihnea.dev/*
+        defaultClientScopes: [basic, acr, web-origins, roles, profile, email, groups]
+        protocolMappers:
+          # oauth2-proxy checks that its client id is in the access token's audience
+          - name: audience
+            protocol: openid-connect
+            protocolMapper: oidc-audience-mapper
+            config:
+              included.client.audience: oauth2-proxy
+              id.token.claim: "false"
+              access.token.claim: "true"

@@ -13,6 +13,18 @@ controllers:
               secretKeyRef:
                 name: homarr-secret
                 key: SECRET_ENCRYPTION_KEY
+          # Keycloak login; local accounts stay as break-glass
+          AUTH_PROVIDERS: credentials,oidc
+          AUTH_OIDC_ISSUER: https://auth.home.zaramihnea.dev/realms/homelab
+          AUTH_OIDC_CLIENT_ID: homarr
+          AUTH_OIDC_CLIENT_SECRET:
+            valueFrom:
+              secretKeyRef:
+                name: homarr-oidc
+                key: clientSecret
+          AUTH_OIDC_CLIENT_NAME: Keycloak
+          AUTH_OIDC_SCOPE_OVERWRITE: openid email profile groups
+          AUTH_LOGOUT_REDIRECT_URL: https://auth.home.zaramihnea.dev/realms/homelab/protocol/openid-connect/logout?client_id=homarr&post_logout_redirect_uri=https%3A%2F%2Fhome.zaramihnea.dev
         resources:
           requests:
             cpu: 10m

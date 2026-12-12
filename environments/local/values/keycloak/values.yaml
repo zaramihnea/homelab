@@ -1,0 +1,144 @@
+controllers:
+  keycloak:
+    containers:
+      app:
+        image:
+          repository: quay.io/keycloak/keycloak
+          tag: 26.8.2
+          pullPolicy: IfNotPresent
+        args: ["start"]
+        env:
+          TZ: Europe/Bucharest
+          KC_DB: postgres
+          KC_DB_URL_HOST: keycloak-postgres
+          KC_DB_URL_DATABASE: keycloak
+          KC_DB_USERNAME: keycloak
+          KC_DB_PASSWORD:
+            valueFrom:
+              secretKeyRef:
+                name: keycloak-db
+                key: password
+          # TLS terminates at Traefik
+          KC_HOSTNAME: https://auth.home.zaramihnea.dev
+          KC_HTTP_ENABLED: "true"
+          KC_PROXY_HEADERS: xforwarded
+          KC_HEALTH_ENABLED: "true"
+          KC_METRICS_ENABLED: "true"
+          # Only used on the very first start, to create the master-realm admin user
+          # (console login) and admin client (used by the keycloak-config job).
+          KC_BOOTSTRAP_ADMIN_USERNAME:
+            valueFrom:
+              secretKeyRef:
+                name: keycloak-admin
+                key: username
+          KC_BOOTSTRAP_ADMIN_PASSWORD:
+            valueFrom:
+              secretKeyRef:
+                name: keycloak-admin
+                key: password
+          KC_BOOTSTRAP_ADMIN_CLIENT_ID:
+            valueFrom:
+              secretKeyRef:
+                name: keycloak-admin
+                key: client-id
+          KC_BOOTSTRAP_ADMIN_CLIENT_SECRET:
+            valueFrom:
+              secretKeyRef:
+                name: keycloak-admin
+                key: client-secret
+        resources:
+          requests:
+            cpu: 50m
+            memory: 512Mi
+          limits:
+            memory: 1536Mi
+        probes:
+          startup:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /health/started
+                port: 9000
+              periodSeconds: 5
+              failureThreshold: 60
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /health/live
+                port: 9000
+              periodSeconds: 30
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /health/ready
+                port: 9000
+              periodSeconds: 10
+
+  postgres:
+    strategy: Recreate
+    containers:
+      app:
+        image:
+          repository: postgres
+          tag: 18.7-alpine
+          pullPolicy: IfNotPresent
+        env:
+          POSTGRES_DB: keycloak
+          POSTGRES_USER: keycloak
+          POSTGRES_PASSWORD:
+            valueFrom:
+              secretKeyRef:
+                name: keycloak-db
+                key: password
+        resources:
+          requests:
+            cpu: 10m
+            memory: 64Mi
+          limits:
+            memory: 512Mi
+        probes:
+          liveness:
+            enabled: true
+            custom: true
+            spec:
+              exec:
+                command: ["pg_isready", "-U", "keycloak", "-d", "keycloak"]
+              periodSeconds: 30
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              exec:
+                command: ["pg_isready", "-U", "keycloak", "-d", "keycloak"]
+              periodSeconds: 10
+
+service:
+  app:
+    controller: keycloak
+    forceRename: keycloak
+    ports:
+      http:
+        port: 8080
+      management:
+        port: 9000
+  postgres:
+    controller: postgres
+    ports:
+      postgres:
+        port: 5432
+
+persistence:
+  postgres-data:
+    enabled: true
+    type: persistentVolumeClaim
+    existingClaim: keycloak-postgres
+    advancedMounts:
+      postgres:
+        app:
+          # postgres 18 images keep PGDATA in a versioned subdirectory of this path
+          - path: /var/lib/postgresql
