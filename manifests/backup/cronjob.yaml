@@ -80,6 +80,11 @@ spec:
                 - |
                   umask 077
                   mkdir -p /backup/.staging
+                  # Network policy can briefly block a new pod.
+                  for attempt in 1 2 3 4 5 6 7 8 9 10; do
+                    pg_isready -h keycloak-postgres.keycloak.svc -U keycloak_app -d keycloak -t 2 && break
+                    sleep 2
+                  done
                   pg_dump -h keycloak-postgres.keycloak.svc -U keycloak_app -d keycloak -Fc -f /backup/.staging/keycloak.dump
               env:
                 - name: PGPASSWORD
