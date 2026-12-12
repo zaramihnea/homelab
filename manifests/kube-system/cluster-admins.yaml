@@ -1,0 +1,16 @@
+# People with full cluster access. Each person/device has its own client certificate
+# (CN = the user name below), issued with the CertificateSigningRequest API for one
+# year. Remove a line to cut that certificate off immediately.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: homelab-admins
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  # MacBook (k9s / kubectl); kubeconfig in 1Password "server" vault, "Kubeconfig zaramihnea-mac (homelab)"
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: zaramihnea-mac
