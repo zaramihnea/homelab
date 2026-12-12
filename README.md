@@ -16,7 +16,7 @@ Three apps — **Jellyfin**, **n8n**, and **Homarr** — are configured to scale
 
 ### Always-on apps
 
-**Scrypted** runs continuously as the home automation and camera hub. **AdGuard Home** provides network-wide DNS ad blocking.
+**Scrypted** uses the Intel device plugin for i915 acceleration. It needs one GPU share, the node render group (993), host networking and the Avahi and D-Bus sockets. It runs continuously as the home automation and camera hub. **AdGuard Home** provides network-wide DNS ad blocking.
 
 ### Monitoring
 
@@ -29,6 +29,8 @@ All stateful workloads — Jellyfin, n8n, Homarr, AdGuard Home, Scrypted, Grafan
 ### GitOps
 
 Argo CD watches `main` of this repo. `argocd/apps/root.yaml` is an app-of-apps: every file in `argocd/apps/` is an `Application` (one per Helm chart, values from `environments/local/values/<app>/values.yaml`), and the `manifests` `ApplicationSet` turns every `manifests/<dir>` into its own Application. Changes merged to `main` are applied within ~3 minutes, and drift is reverted (self-heal).
+
+Argo CD uses explicit resource permissions in `environments/local/values/argocd/values.yaml`. Check the controller rules and the repository and cluster resource lists in `manifests/argocd/project.yaml` when adding apps. A Kubernetes administrator must review and apply RBAC grants beyond the controller's own permissions. The UI uses Application sync for changes. Direct resource editing and deletion are restricted.
 
 Renovate (Mend GitHub App, config in `renovate.json`) opens PRs for chart versions in `argocd/apps/*.yaml` and image tags in the values files. Merge the PR and Argo CD rolls it out. Nothing auto-merges.
 
@@ -72,7 +74,7 @@ The node itself is managed from git too:
 
 ### Keycloak maintenance
 
-Both realms disable password grants on `admin-cli` and retain login and admin events for 14 days. The PostSync job reconciles only `homelab`. Grant the `keycloak-config` service account client roles on `homelab-realm` only. Keep `master.yaml` as a manual reference. Master realm changes require a human administrator. Keep a verified permanent MFA administrator before retiring the temporary account. For an empty database only, use Keycloak's bootstrap procedure to provision an administrator and the configuration client before syncing the realm job. The running deployment does not inject bootstrap credentials.
+Both realms disable password grants on `admin-cli` and retain login and admin events for 14 days. The PostSync job reconciles only `homelab`. Grant the `keycloak-config` service account the `manage-realm`, `manage-clients`, `manage-users` and `manage-events` client roles on `homelab-realm` only. Keep `master.yaml` as a manual reference. Master realm changes require a human administrator. Keep a verified permanent MFA administrator before retiring the temporary account. For an empty database only, use Keycloak's bootstrap procedure to provision an administrator and the configuration client before syncing the realm job. The running deployment does not inject bootstrap credentials.
 
 On the dedicated Postgres instance, run `kubectl -n keycloak exec -i deployment/keycloak-postgres -- psql -X -U keycloak -d keycloak < scripts/keycloak-db-role.sql` once before starting Keycloak. For recovery, restore the dump with `pg_restore --no-owner --role=keycloak_app` into an empty database after creating the role. After confirming application and backup access, run `ALTER ROLE keycloak PASSWORD NULL` locally as the database administrator. Local socket administration remains available inside the database pod. Keep the application secret in sync with the database role on rotation.
 
