@@ -4,7 +4,7 @@ controllers:
       app:
         image:
           repository: ghcr.io/tashfeenahmed/freellmapi
-          tag: v0.16.72
+          tag: v0.16.74
           pullPolicy: IfNotPresent
         resources:
           requests:
