@@ -34,7 +34,7 @@ spec:
                 sizeLimit: 64Mi
           initContainers:
             - name: snapshot
-              image: quay.io/openbao/openbao:2.7.3
+              image: quay.io/openbao/openbao:2.7.4
               env:
                 - name: BAO_ADDR
                   value: http://openbao-active.openbao.svc:8200
