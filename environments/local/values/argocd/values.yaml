@@ -109,6 +109,12 @@ controller:
       - apiGroups: [rbac.authorization.k8s.io]
         resources: [roles, rolebindings, clusterroles, clusterrolebindings]
         verbs: *reconcile
+      # Charts ship roles with permissions the controller does not hold itself.
+      # Without escalate/bind, the API server rejects them (even the server-side
+      # diff dry-run) and those apps stay in ComparisonError.
+      - apiGroups: [rbac.authorization.k8s.io]
+        resources: [roles, clusterroles]
+        verbs: [escalate, bind]
       - apiGroups: [apiextensions.k8s.io]
         resources: [customresourcedefinitions]
         verbs: [get, list, watch, create, patch, update]
