@@ -5,6 +5,10 @@ ui:
   enabled: true
 
 server:
+  # Chart default is OnDelete, which leaves the old pod running after an image
+  # bump until someone deletes it. Single replica + static auto-unseal, so a
+  # rolling restart is safe and unseals itself.
+  updateStrategyType: RollingUpdate
   resources:
     requests:
       cpu: 50m
