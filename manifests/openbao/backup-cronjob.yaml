@@ -65,7 +65,7 @@ spec:
                   memory: 128Mi
           containers:
             - name: upload
-              image: 1password/op:2.43.0
+              image: 1password/op:2.44.0
               env:
                 - name: OP_SERVICE_ACCOUNT_TOKEN
                   valueFrom:
