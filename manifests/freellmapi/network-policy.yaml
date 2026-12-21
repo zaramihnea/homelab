@@ -1,0 +1,21 @@
+# Only Traefik may reach the app.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: freellmapi
+  namespace: freellmapi
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/controller: freellmapi
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - port: 3001
+      from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik

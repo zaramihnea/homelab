@@ -1,0 +1,22 @@
+# Only the KEDA HTTP interceptor (behind Traefik) may reach the app.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: n8n
+  namespace: n8n
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/controller: n8n
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - port: 5678
+      from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: keda
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: http-add-on
+              app.kubernetes.io/component: interceptor
