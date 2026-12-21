@@ -6,6 +6,20 @@ controllers:
           repository: jellyfin/jellyfin
           tag: "12.4"
           pullPolicy: IfNotPresent
+        # KEDA scales this app from zero: hold requests until it can answer them.
+        # Not /health: it already returns 200 while Jellyfin is still starting.
+        probes:
+          readiness:
+            enabled: true
+            custom: true
+            spec:
+              httpGet:
+                path: /web/
+                port: 8096
+              periodSeconds: 2
+              successThreshold: 2
+              timeoutSeconds: 3
+              failureThreshold: 5
         resources:
           requests:
             cpu: 5m
