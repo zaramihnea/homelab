@@ -22,11 +22,20 @@
       "datasourceTemplate": "docker"
     },
     {
-      "description": "Versions marked with a `# renovate:` comment (workflow tools, k3s plan)",
+      "description": "Versions marked with a `# renovate:` comment in manifests (k3s plan); keeps the leading v, which the k3s versioning needs",
       "customType": "regex",
       "managerFilePatterns": [
-        "/^\\.github/workflows/.+\\.ya?ml$/",
         "/^manifests/.+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+\\w+: \"?(?<currentValue>[^\"\\s]+)\"?"
+      ]
+    },
+    {
+      "description": "Workflow tool versions marked with a `# renovate:` comment, written without the leading v",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/.+\\.ya?ml$/"
       ],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+\\w+: \"?(?<currentValue>[^\"\\s]+)\"?"
