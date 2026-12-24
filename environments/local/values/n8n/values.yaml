@@ -4,7 +4,7 @@ controllers:
       app:
         image:
           repository: docker.n8n.io/n8nio/n8n
-          tag: 3.8.1
+          tag: 3.8.2
           pullPolicy: IfNotPresent
         # KEDA scales this app from zero: hold requests until it can answer them
         probes:
