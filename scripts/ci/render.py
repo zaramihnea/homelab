@@ -4,7 +4,7 @@
 usage: render.py <repo-root> <out-dir>
 
 Writes <out-dir>/<app>.yaml for each Helm chart source and each external git
-source (e.g. the Gateway API CRDs). Sources pointing back at this repo (the root
+source. Sources pointing back at this repo (the root
 app, the manifests ApplicationSet) are skipped: their YAML is already in git.
 
 Charts and git checkouts are cached in $RENDER_CACHE (default ~/.cache/homelab-render)
