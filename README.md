@@ -12,7 +12,7 @@ Every inbound HTTPS request lands on **Traefik**, running as the cluster's Gatew
 
 ### Scale-to-zero apps
 
-Three apps — **Jellyfin**, **n8n**, and **Homarr** — are configured to scale down to zero replicas when idle, using the **KEDA HTTP Add-on**. Each has an `InterceptorRoute` that sits between Traefik and the app: when a request arrives for a scaled-down pod, the interceptor holds the connection, signals KEDA to scale the deployment to one replica, and forwards traffic once the pod passes its readiness probe. After 10 minutes of no traffic the pod scales back to zero. A `ReferenceGrant` allows the KEDA namespace to be referenced by the app HTTPRoutes.
+Four apps — **Jellyfin**, **n8n**, **Homarr**, and **Stirling PDF** — are configured to scale down to zero replicas when idle, using the **KEDA HTTP Add-on**. Each has an `InterceptorRoute` that sits between Traefik and the app: when a request arrives for a scaled-down pod, the interceptor holds the connection, signals KEDA to scale the deployment to one replica, and forwards traffic once the pod passes its readiness probe. After 10 minutes of no traffic the pod scales back to zero. A `ReferenceGrant` allows the KEDA namespace to be referenced by the app HTTPRoutes.
 
 ### Always-on apps
 
@@ -58,7 +58,7 @@ The realm, groups and OIDC clients are code: `manifests/keycloak/realm-homelab.y
 |---|---|
 | Argo CD, Grafana, Homarr | Native OIDC ("Log in with Keycloak" button). Argo CD local admin is disabled. Grafana and Homarr retain local recovery access |
 | OpenBao | OIDC auth method (`admins` → `admin` policy), configured in OpenBao itself, not in git |
-| AdGuard, Scrypted, n8n, FreeLLMAPI | Traefik `ForwardAuth` middleware (`manifests/<app>/sso-middleware.yaml`) → **oauth2-proxy** (`oauth.home.zaramihnea.dev`), `admins` only. The app's own login still applies after it. n8n webhooks/forms/MCP and FreeLLMAPI `/v1` bypass it |
+| AdGuard, Scrypted, n8n, FreeLLMAPI, Stirling PDF | Traefik `ForwardAuth` middleware (`manifests/<app>/sso-middleware.yaml`) → **oauth2-proxy** (`oauth.home.zaramihnea.dev`), `admins` only. The app's own login still applies after it (Stirling PDF's is turned off). n8n webhooks/forms/MCP and FreeLLMAPI `/v1` bypass it |
 | Jellyfin | Not yet (TV/mobile clients can't do a browser login) |
 
 The permanent Keycloak console admin (master realm, `auth.home.zaramihnea.dev/admin/`) uses the same lockout and password + code login as `homelab`, so the first login enrols a code. `auth.home.zaramihnea.dev/` redirects to your own account page.
@@ -121,6 +121,7 @@ OpenBao auto-unseals with a static key, so pod and node restarts need no manual 
 | [Jellyfin](https://jellyfin.org/) | Media server (scales to 0 when idle, wakes on HTTP request via KEDA) |
 | [n8n](https://n8n.io/) | Workflow automation (scales to 0 when idle, wakes on HTTP request via KEDA) |
 | [Homarr](https://homarr.dev/) | Dashboard (scales to 0 when idle, wakes on HTTP request via KEDA) |
+| [Stirling PDF](https://www.stirling.com/) | PDF tools: OCR, convert, edit, sign, at pdf.home.zaramihnea.dev (scales to 0 when idle, wakes on HTTP request via KEDA) |
 | [Scrypted](https://www.scrypted.app/) | Home automation / camera hub |
 | [AdGuard Home](https://adguard.com/adguard-home.html) | Network-wide DNS ad blocking |
 | [Argo CD](https://argo-cd.readthedocs.io/) | GitOps controller, UI at argocd.home.zaramihnea.dev |

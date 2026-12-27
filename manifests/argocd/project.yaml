@@ -11,6 +11,7 @@ spec:
     - https://bjw-s-labs.github.io/helm-charts
     - https://charts.external-secrets.io
     - https://charts.jetstack.io
+    - https://docs.stirlingpdf.com/Stirling-PDF-chart
     - https://github.com/zaramihnea/homelab.git
     - https://grafana-community.github.io/helm-charts
     - https://grafana.github.io/helm-charts
