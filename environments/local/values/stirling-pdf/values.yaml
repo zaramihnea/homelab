@@ -15,6 +15,20 @@ envs:
     value: https://pdf.home.zaramihnea.dev
   - name: SYSTEM_FRONTENDURL
     value: https://pdf.home.zaramihnea.dev
+  # A heap dump can hold document contents and would land on the backed-up volume
+  - name: JAVA_CUSTOM_OPTS
+    value: "-XX:-HeapDumpOnOutOfMemoryError"
+
+securityContext:
+  seccompProfile:
+    type: RuntimeDefault
+
+# Starts as root to fix ownership, then drops to uid 1000 with no capabilities
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [ALL]
+    add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID]
 
 # The image sizes the Java heap from the memory limit
 resources:
@@ -46,6 +60,11 @@ deployment:
   initContainers:
     - name: ocr-romanian
       image: ghcr.io/stirling-tools/stirling-pdf:3.6.3
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: [ALL]
+          add: [DAC_OVERRIDE]
       command:
         - sh
         - -c
@@ -55,7 +74,7 @@ deployment:
           mkdir -p /configs/tessdata
           curl -fsSL -m 60 -o "$f.tmp" https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/ron.traineddata &&
             echo "9adfde6b51ba4b97efd10ea37c3070fd3fc2bad7815e81f5c3c198cd96216cc9  $f.tmp" | sha256sum -c - &&
-            chmod 644 "$f.tmp" && mv "$f.tmp" "$f" || echo "Romanian OCR data not installed"
+            mv "$f.tmp" "$f" || echo "Romanian OCR data not installed"
       volumeMounts:
         - name: storage-volume
           mountPath: /configs
