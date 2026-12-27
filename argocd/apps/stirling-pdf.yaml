@@ -1,0 +1,41 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: stirling-pdf
+  namespace: argocd
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: stirling-pdf
+  sources:
+    - repoURL: https://docs.stirlingpdf.com/Stirling-PDF-chart
+      chart: stirling-pdf-chart
+      targetRevision: "4.1.0"
+      helm:
+        releaseName: stirling-pdf
+        valueFiles:
+          - $values/environments/local/values/stirling-pdf/values.yaml
+    - repoURL: https://github.com/zaramihnea/homelab.git
+      targetRevision: main
+      ref: values
+  # KEDA scales these to zero; don't let Argo CD reset spec.replicas
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jqPathExpressions:
+        - .spec.replicas
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+      - RespectIgnoreDifferences=true
+    retry:
+      limit: 10
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 10m

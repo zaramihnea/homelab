@@ -1,0 +1,65 @@
+fullnameOverride: stirling-pdf
+
+image:
+  registry: ghcr.io
+  repository: stirling-tools/stirling-pdf
+  tag: 3.6.3
+
+envs:
+  # Keycloak (oauth2-proxy forward auth) guards the whole app instead
+  - name: SECURITY_ENABLELOGIN
+    value: "false"
+  - name: SYSTEM_ENABLEANALYTICS
+    value: "false"
+  - name: SYSTEM_BACKENDURL
+    value: https://pdf.home.zaramihnea.dev
+  - name: SYSTEM_FRONTENDURL
+    value: https://pdf.home.zaramihnea.dev
+
+# The image sizes the Java heap from the memory limit
+resources:
+  requests:
+    cpu: 20m
+    memory: 1Gi
+  limits:
+    memory: 3Gi
+
+# KEDA scales this app from zero: notice quickly that it can answer requests
+probes:
+  startup:
+    initialDelaySeconds: 5
+    periodSeconds: 2
+    failureThreshold: 150
+  readiness:
+    initialDelaySeconds: 0
+    periodSeconds: 2
+    failureThreshold: 5
+
+persistence:
+  enabled: true
+  existingClaim: stirling-pdf-data
+  path: /configs
+
+deployment:
+  # Romanian OCR (the image ships en, de, fr, pt, zh). Downloaded once to the volume;
+  # a failed download doesn't stop the app, it is retried on the next start.
+  initContainers:
+    - name: ocr-romanian
+      image: ghcr.io/stirling-tools/stirling-pdf:3.6.3
+      command:
+        - sh
+        - -c
+        - |
+          f=/configs/tessdata/ron.traineddata
+          [ -s "$f" ] && exit 0
+          mkdir -p /configs/tessdata
+          curl -fsSL -m 60 -o "$f.tmp" https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/ron.traineddata &&
+            echo "9adfde6b51ba4b97efd10ea37c3070fd3fc2bad7815e81f5c3c198cd96216cc9  $f.tmp" | sha256sum -c - &&
+            chmod 644 "$f.tmp" && mv "$f.tmp" "$f" || echo "Romanian OCR data not installed"
+      volumeMounts:
+        - name: storage-volume
+          mountPath: /configs
+  extraVolumeMounts:
+    - name: storage-volume
+      mountPath: /usr/share/tessdata
+      subPath: tessdata
