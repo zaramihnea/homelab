@@ -15,6 +15,20 @@ envs:
     value: https://pdf.home.zaramihnea.dev
   - name: SYSTEM_FRONTENDURL
     value: https://pdf.home.zaramihnea.dev
+  # A heap dump can hold document contents and would land on the backed-up volume
+  - name: JAVA_CUSTOM_OPTS
+    value: "-XX:-HeapDumpOnOutOfMemoryError"
+
+securityContext:
+  seccompProfile:
+    type: RuntimeDefault
+
+# Starts as root to fix ownership, then drops to uid 1000 with no capabilities
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [ALL]
+    add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID]
 
 # The image sizes the Java heap from the memory limit
 resources:
@@ -46,6 +60,11 @@ deployment:
   initContainers:
     - name: ocr-romanian
       image: ghcr.io/stirling-tools/stirling-pdf:3.6.3
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: [ALL]
+          add: [DAC_OVERRIDE]
       command:
         - sh
         - -c
